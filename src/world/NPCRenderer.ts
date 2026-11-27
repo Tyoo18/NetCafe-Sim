@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { type CustomerNPC } from "../core/NPCManager";
+import { getGroundHeight } from "./RoomBuilder";
 
 export class NPCRenderer {
   private readonly max = 35;
@@ -88,7 +89,8 @@ export class NPCRenderer {
         mesh.setMatrixAt(i, this.dummy.matrix);
       };
 
-      const hipY = isSitting ? 0.58 : 0.48;
+      const groundY = getGroundHeight(npc.z);
+      const hipY = groundY + (isSitting ? 0.58 : 0.48);
       const stride = isSitting || isPaying ? 0 : Math.sin(npc.walkPhase) * 0.55;
 
       placePart(this.headMesh, 0, hipY + 0.64, 0, isSitting ? -0.12 : 0);

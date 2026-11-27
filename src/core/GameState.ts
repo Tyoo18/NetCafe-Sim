@@ -284,7 +284,7 @@ export class GameState {
 
     const spot = this.findDropSpot();
     if (!spot)
-      return { ok: false, reason: "Area drop paket di dekat pintu penuh!" };
+      return { ok: false, reason: "Area drop paket di teras depan penuh!" };
 
     this.money -= price;
     this.addTransaction(`Beli ${ITEM_CATALOG[item].label}`, -price);
@@ -301,10 +301,10 @@ export class GameState {
   }
 
   private findDropSpot(): { x: number; z: number } | null {
+    // Paket kurir turun rapi di teras depan warnet (z: 10.65 .. 11.95)
     const candidates: Array<{ x: number; z: number }> = [];
-    for (let row = 0; row < 3; row++) {
-      const z = 8.9 - row * 0.78;
-      for (const x of [2.3, 3.1, 3.9, 4.7, 5.5, -5.2, -6.0]) {
+    for (const z of [10.75, 11.45, 12.1]) {
+      for (const x of [2.4, 3.2, 4.0, 4.8, 5.6, 6.4, -2.5, -3.3, -4.1]) {
         candidates.push({ x, z });
       }
     }
@@ -397,12 +397,14 @@ export class GameState {
       }
     }
 
-    const maxCoord = this.roomSize / 2 - 0.7;
+    // Bisa taruh barang di lantai dalam warnet (z: -9.3..9.3) maupun di teras/trotoar depan (z: 10.5..14.6)
+    const clampX = Math.max(-9.3, Math.min(9.3, dropX));
+    const clampZ = Math.max(-9.3, Math.min(14.6, dropZ));
     this.groundItems.push({
       id: crypto.randomUUID(),
       item,
-      x: Math.max(-maxCoord, Math.min(maxCoord, dropX)),
-      z: Math.max(-maxCoord, Math.min(maxCoord, dropZ)),
+      x: clampX,
+      z: clampZ,
       rotY: (Math.random() - 0.5) * 0.6,
     });
 
@@ -527,12 +529,14 @@ export class GameState {
     }
 
     if (droppedToFloor) {
-      const maxCoord = this.roomSize / 2 - 0.7;
+      // Bisa taruh barang di lantai dalam warnet (z: -9.3..9.3) maupun di teras/trotoar depan (z: 10.5..14.6)
+      const clampX = Math.max(-9.3, Math.min(9.3, fallbackDropX));
+      const clampZ = Math.max(-9.3, Math.min(14.6, fallbackDropZ));
       this.groundItems.push({
         id: crypto.randomUUID(),
         item: targetPart,
-        x: Math.max(-maxCoord, Math.min(maxCoord, fallbackDropX)),
-        z: Math.max(-maxCoord, Math.min(maxCoord, fallbackDropZ)),
+        x: clampX,
+        z: clampZ,
         rotY: (Math.random() - 0.5) * 0.5,
       });
     }

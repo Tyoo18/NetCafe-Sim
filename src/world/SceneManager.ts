@@ -1,6 +1,21 @@
 import * as THREE from "three";
-import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
+import { PointerLockControls } from "three/examples/jsm/controls/PointerLockControls.js";
 import { GameState } from "../core/GameState";
+import {
+  type AtmosphereMode,
+  getGroundHeight,
+  type WorldCollider,
+} from "./RoomBuilder";
+
+interface CameraTransition {
+  active: boolean;
+  toComputer: boolean;
+  startPos: THREE.Vector3;
+  endPos: THREE.Vector3;
+  startQuat: THREE.Quaternion;
+  endQuat: THREE.Quaternion;
+  progress: number;
+}
 
 export class SceneManager {
   public scene: THREE.Scene;
@@ -8,28 +23,23 @@ export class SceneManager {
   public renderer: THREE.WebGLRenderer;
   public controls: PointerLockControls;
 
+  public currentAtmosphere: AtmosphereMode = "night";
   public isCursorMode = false;
   public isComputerMode = false;
   public isMoving = false;
 
-  private keys: Record<string, boolean> = {};
-  private readonly eyeHeight = 1.65;
-  private readonly playerRadius = 0.24;
+  private keys = new Set<string>();
+  private readonly playerHeight = 1.65;
+  private readonly playerRadius = 0.32;
 
-  // State animasi kamera saat zoom masuk/keluar Monitor OP
-  private camTransition: {
-    active: boolean;
-    toComputer: boolean;
-    startPos: THREE.Vector3;
-    endPos: THREE.Vector3;
-    startQuat: THREE.Quaternion;
-    endQuat: THREE.Quaternion;
-    progress: number;
-  } | null = null;
+  private hemiLight: THREE.HemisphereLight;
+  private dirLight: THREE.DirectionalLight;
+  private fog: THREE.FogExp2;
 
   private savedFpvPos = new THREE.Vector3();
   private savedFpvQuat = new THREE.Quaternion();
-  private onComputerArrived?: () => void;
+  private camTransition: CameraTransition | null = null;
+  private onComputerArrived: (() => void) | null = null;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -38,70 +48,104 @@ export class SceneManager {
     crosshair: HTMLElement,
   ) {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color("#121211");
-    this.scene.fog = new THREE.Fog("#121211", 12, 34);
+    this.scene.background = new THREE.Color("#0f172a");
+    this.fog = new THREE.FogExp2("#0f172a", 0.014);
+    this.scene.fog = this.fog;
 
     this.camera = new THREE.PerspectiveCamera(
       70,
       window.innerWidth / window.innerHeight,
       0.1,
-      60,
+      80,
     );
-    this.camera.position.set(0.7, this.eyeHeight, 9.1);
-    this.scene.add(this.camera);
+    this.camera.position.set(0.95, this.playerHeight, 6.2);
 
-    this.renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: false,
-      powerPreference: "high-performance",
-    });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(1);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
+
+    this.hemiLight = new THREE.HemisphereLight("#93c5fd", "#334155", 1.45);
+    this.scene.add(this.hemiLight);
+
+    this.dirLight = new THREE.DirectionalLight("#dbeafe", 1.35);
+    this.dirLight.position.set(-14, 24, 18);
+    this.scene.add(this.dirLight);
+
+    this.setAtmosphere("night");
 
     this.controls = new PointerLockControls(this.camera, document.body);
 
     resumeBtn.addEventListener("click", () => {
-      if (this.isComputerMode) return;
       this.isCursorMode = false;
       this.controls.lock();
     });
 
-    canvas.addEventListener("click", () => {
-      if (
-        !this.controls.isLocked &&
-        !this.isCursorMode &&
-        !this.isComputerMode
-      ) {
-        this.controls.lock();
-      }
-    });
-
     this.controls.addEventListener("lock", () => {
-      this.isCursorMode = false;
       pauseOverlay.classList.add("hidden");
       crosshair.classList.remove("hidden");
     });
 
     this.controls.addEventListener("unlock", () => {
       crosshair.classList.add("hidden");
-      this.keys = {};
       if (!this.isCursorMode && !this.isComputerMode) {
         pauseOverlay.classList.remove("hidden");
       }
     });
 
-    window.addEventListener("keydown", (e) => {
-      this.keys[e.code] = true;
-    });
-    window.addEventListener("keyup", (e) => {
-      this.keys[e.code] = false;
-    });
+    window.addEventListener("keydown", (e) => this.keys.add(e.code));
+    window.addEventListener("keyup", (e) => this.keys.delete(e.code));
 
-    this.setupLights();
-    window.addEventListener("resize", this.onResize);
+    window.addEventListener("resize", () => {
+      this.camera.aspect = window.innerWidth / window.innerHeight;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+    });
   }
 
-  // Zoom kamera tepat ke posisi duduk Operator (-2.65, 1.32, 9.05) menghadap layar (-Z)
+  public setAtmosphere(mode: AtmosphereMode) {
+    this.currentAtmosphere = mode;
+    if (mode === "night") {
+      this.scene.background = new THREE.Color("#0f172a");
+      this.fog.color.set("#0f172a");
+      this.fog.density = 0.014;
+      this.hemiLight.color.set("#93c5fd");
+      this.hemiLight.groundColor.set("#334155");
+      this.hemiLight.intensity = 1.45;
+      this.dirLight.color.set("#dbeafe");
+      this.dirLight.intensity = 1.35;
+    } else if (mode === "dusk") {
+      this.scene.background = new THREE.Color("#2d1b2e");
+      this.fog.color.set("#2d1b2e");
+      this.fog.density = 0.013;
+      this.hemiLight.color.set("#fdba74");
+      this.hemiLight.groundColor.set("#334155");
+      this.hemiLight.intensity = 1.35;
+      this.dirLight.color.set("#fb923c");
+      this.dirLight.intensity = 1.45;
+    } else {
+      this.scene.background = new THREE.Color("#7dd3fc");
+      this.fog.color.set("#bae6fd");
+      this.fog.density = 0.008;
+      this.hemiLight.color.set("#f0f9ff");
+      this.hemiLight.groundColor.set("#475569");
+      this.hemiLight.intensity = 1.55;
+      this.dirLight.color.set("#fef9c3");
+      this.dirLight.intensity = 1.85;
+    }
+  }
+
+  public setCursorMode(enabled: boolean) {
+    if (this.isComputerMode) return;
+    this.isCursorMode = enabled;
+    if (enabled) {
+      if (this.controls.isLocked) document.exitPointerLock();
+    } else {
+      this.controls.lock();
+    }
+  }
+
   public enterComputerFocus(onArrived: () => void) {
     if (this.isComputerMode) return;
     this.isComputerMode = true;
@@ -131,7 +175,6 @@ export class SceneManager {
     };
   }
 
-  // Animasi zoom keluar kembali ke posisi berdiri FPV
   public exitComputerFocus() {
     if (!this.isComputerMode) return;
     this.camTransition = {
@@ -145,41 +188,95 @@ export class SceneManager {
     };
   }
 
-  public setCursorMode(active: boolean) {
-    if (this.isComputerMode) return;
-    if (active) {
-      this.isCursorMode = true;
-      if (this.controls.isLocked) {
-        document.exitPointerLock();
-      }
+  private checkCollision(
+    x: number,
+    z: number,
+    state: GameState,
+    extraColliders: WorldCollider[],
+  ): boolean {
+    const r = this.playerRadius;
+
+    // 1. Batas Dunia Indoor & Eksterior Deretan Ruko
+    if (z < -10 + r || z > 21.4 - r) return true;
+
+    if (z < 10.0) {
+      if (x < -10 + r || x > 10 - r) return true;
     } else {
-      this.isCursorMode = false;
-      if (!this.controls.isLocked) {
-        this.controls.lock();
+      if (x < -18.5 + r || x > 18.5 - r) return true;
+    }
+
+    // 2. Dinding Depan Warnet (z = 10) dengan lubang pintu terbuka di x: 0.15 .. 1.75
+    if (z > 9.89 - r && z < 10.11 + r) {
+      if (x < 0.15 + r || x > 1.75 - r) {
+        return true;
       }
     }
+
+    // 3. Properti Outdoor (Bangku, Tong Sampah, Pot Tanaman, Bollard, Pilar Ruko)
+    for (const box of extraColliders) {
+      if (
+        x > box.minX - r &&
+        x < box.maxX + r &&
+        z > box.minZ - r &&
+        z < box.maxZ + r
+      ) {
+        return true;
+      }
+    }
+
+    // 4. Tabrakan Meja OP Bentuk L Booth
+    if (x > -3.72 - r && x < -1.38 + r && z > 8.08 - r && z < 8.84 + r) {
+      return true;
+    }
+    if (x > -3.1 - r && x < -1.38 + r && z > 8.8 - r && z < 9.95 + r) {
+      return true;
+    }
+
+    // 5. Tabrakan meja-meja PC pelanggan di dalam warnet
+    if (z < 10.2) {
+      const { gx, gz } = state.worldToGrid(x, z);
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const st = state.stations.get(state.getKey(gx + dx, gz + dz));
+          if (!st || !st.parts.desk) continue;
+
+          const rot = st.rot ?? 0;
+          const deskCenter = state.localToStationWorld(
+            st.gx,
+            st.gz,
+            rot,
+            0,
+            -0.35,
+          );
+          const halfX = rot % 2 === 0 ? 0.78 : 0.43;
+          const halfZ = rot % 2 === 0 ? 0.43 : 0.78;
+
+          if (
+            Math.abs(x - deskCenter.x) < halfX + r &&
+            Math.abs(z - deskCenter.z) < halfZ + r
+          ) {
+            return true;
+          }
+        }
+      }
+    }
+
+    return false;
   }
 
-  private setupLights() {
-    const hemi = new THREE.HemisphereLight("#f5f5f4", "#292524", 1.2);
-    this.scene.add(hemi);
-
-    const dir = new THREE.DirectionalLight("#fffbeb", 0.9);
-    dir.position.set(6, 15, 8);
-    this.scene.add(dir);
-  }
-
-  public updateMovement(delta: number, state: GameState) {
-    // 1. Jalankan interpolasi zoom kamera jika sedang transisi ke/dari Monitor OP
-    if (this.camTransition?.active) {
+  public updateMovement(
+    delta: number,
+    state: GameState,
+    extraColliders: WorldCollider[] = [],
+  ) {
+    if (this.camTransition && this.camTransition.active) {
       this.isMoving = false;
       this.camTransition.progress = Math.min(
         1,
-        this.camTransition.progress + delta * 4.5,
+        this.camTransition.progress + delta * 3.8,
       );
-      // Smoothstep easing
       const t = this.camTransition.progress;
-      const ease = t * t * (3 - 2 * t);
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 
       this.camera.position.lerpVectors(
         this.camTransition.startPos,
@@ -192,10 +289,10 @@ export class SceneManager {
         ease,
       );
 
-      if (this.camTransition.progress >= 1) {
-        const wasZoomingIn = this.camTransition.toComputer;
-        this.camTransition = null;
-        if (wasZoomingIn) {
+      if (t >= 1) {
+        const wasToComputer = this.camTransition.toComputer;
+        this.camTransition.active = false;
+        if (wasToComputer) {
           this.onComputerArrived?.();
         } else {
           this.isComputerMode = false;
@@ -205,106 +302,61 @@ export class SceneManager {
       return;
     }
 
-    if (this.isComputerMode) {
+    // Penyesuaian ketinggian mata player secara halus saat naik/turun trotoar
+    if (!this.isComputerMode) {
+      const targetEyeY =
+        getGroundHeight(this.camera.position.z) + this.playerHeight;
+      this.camera.position.y +=
+        (targetEyeY - this.camera.position.y) * Math.min(1, delta * 14);
+    }
+
+    if (!this.controls.isLocked) {
       this.isMoving = false;
       return;
     }
 
-    const isPaused = !this.controls.isLocked && !this.isCursorMode;
-    if (isPaused) {
+    const forward = new THREE.Vector3();
+    this.camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() > 0.0001) forward.normalize();
+
+    const right = new THREE.Vector3()
+      .crossVectors(forward, new THREE.Vector3(0, 1, 0))
+      .normalize();
+
+    const move = new THREE.Vector3();
+    if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) move.add(forward);
+    if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) move.sub(forward);
+    if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) move.add(right);
+    if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) move.sub(right);
+
+    if (move.lengthSq() === 0) {
       this.isMoving = false;
       return;
     }
 
-    const speed = this.keys["ShiftLeft"] ? 7.0 : 4.2;
-    const forward =
-      (Number(!!this.keys["KeyW"]) - Number(!!this.keys["KeyS"])) *
-      speed *
-      delta;
-    const right =
-      (Number(!!this.keys["KeyD"]) - Number(!!this.keys["KeyA"])) *
-      speed *
-      delta;
+    this.isMoving = true;
+    move.normalize();
 
-    this.isMoving = forward !== 0 || right !== 0;
-    if (!this.isMoving) return;
+    const isSprint = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
+    const speed = isSprint ? 7.2 : 4.4;
+    const stepX = move.x * speed * delta;
+    const stepZ = move.z * speed * delta;
 
-    const prevX = this.camera.position.x;
-    const prevZ = this.camera.position.z;
+    const nextX = this.camera.position.x + stepX;
+    if (
+      !this.checkCollision(nextX, this.camera.position.z, state, extraColliders)
+    ) {
+      this.camera.position.x = nextX;
+    }
 
-    this.controls.moveForward(forward);
-    this.controls.moveRight(right);
-
-    const targetX = this.camera.position.x;
-    const targetZ = this.camera.position.z;
-
-    if (!this.checkCollision(prevX, prevZ, state)) {
-      if (this.checkCollision(targetX, prevZ, state)) {
-        this.camera.position.x = prevX;
-      }
-      if (this.checkCollision(this.camera.position.x, targetZ, state)) {
-        this.camera.position.z = prevZ;
-      }
+    const nextZ = this.camera.position.z + stepZ;
+    if (
+      !this.checkCollision(this.camera.position.x, nextZ, state, extraColliders)
+    ) {
+      this.camera.position.z = nextZ;
     }
   }
-
-  private checkCollision(x: number, z: number, state: GameState): boolean {
-    const limit = state.roomSize / 2 - 0.2 - this.playerRadius;
-    if (Math.abs(x) > limit || Math.abs(z) > limit) return true;
-
-    // Tabrakan fisik Meja OP Bentuk L Booth:
-    // 1. Sayap Utama (x: -3.72 .. -1.38, z: 8.08 .. 8.84)
-    if (
-      x > -3.72 - this.playerRadius &&
-      x < -1.38 + this.playerRadius &&
-      z > 8.08 - this.playerRadius &&
-      z < 8.84 + this.playerRadius
-    ) {
-      return true;
-    }
-    // 2. Sayap L Kasir & Kursi Operator (x: -3.10 .. -1.38, z: 8.80 .. 9.95)
-    if (
-      x > -3.1 - this.playerRadius &&
-      x < -1.38 + this.playerRadius &&
-      z > 8.8 - this.playerRadius &&
-      z < 9.95 + this.playerRadius
-    ) {
-      return true;
-    }
-
-    const { gx, gz } = state.worldToGrid(x, z);
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const st = state.stations.get(state.getKey(gx + dx, gz + dz));
-        if (!st || !st.parts.desk) continue;
-
-        const deskCenter = state.localToStationWorld(
-          st.gx,
-          st.gz,
-          st.rot ?? 0,
-          0,
-          -0.35,
-        );
-        const isRotated90 = (st.rot ?? 0) % 2 === 1;
-        const halfW = (isRotated90 ? 0.42 : 0.76) + this.playerRadius;
-        const halfD = (isRotated90 ? 0.76 : 0.42) + this.playerRadius;
-
-        if (
-          Math.abs(x - deskCenter.x) < halfW &&
-          Math.abs(z - deskCenter.z) < halfD
-        ) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  private onResize = () => {
-    this.camera.aspect = window.innerWidth / window.innerHeight;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-  };
 
   public render() {
     this.renderer.render(this.scene, this.camera);

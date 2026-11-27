@@ -59,6 +59,7 @@ const npcMgr = new NPCManager();
 const sound = new SoundManager();
 const sceneMgr = new SceneManager(canvas, pauseOverlay, resumeBtn, crosshair);
 const room = new RoomBuilder(sceneMgr.scene, state);
+room.setAtmosphere(sceneMgr.currentAtmosphere);
 const pcRenderer = new PCBatchRenderer(sceneMgr.scene);
 const handBoxRenderer = new HandAndBoxRenderer(sceneMgr.scene, sceneMgr.camera);
 const npcRenderer = new NPCRenderer(sceneMgr.scene);
@@ -288,7 +289,9 @@ function renderShopCards() {
       if (!res.ok) {
         showOsToast(res.reason!);
       } else {
-        showOsToast(`Paket [${info.label}] dikirim ke dekat pintu masuk!`);
+        showOsToast(
+          `Paket [${info.label}] dikirim kurir ke teras depan warnet!`,
+        );
       }
     };
     catalogGrid.appendChild(card);
@@ -506,7 +509,7 @@ function updateTarget(delta: number) {
 
   // 1. Cek Meja OP Bentuk L
   const opHits = raycaster.intersectObjects(
-    room.opCounterGroup.children,
+    room.opCounterGroup?.children ?? [],
     false,
   );
   if (opHits.length > 0) {
@@ -765,7 +768,7 @@ function animate() {
 
   const delta = Math.min(clock.getDelta(), 0.05);
   room.updateAnimations(delta);
-  sceneMgr.updateMovement(delta, state);
+  sceneMgr.updateMovement(delta, state, room.colliders);
   handBoxRenderer.updateBob(clock.elapsedTime, sceneMgr.isMoving);
 
   npcMgr.update(delta, state, (ev) => {

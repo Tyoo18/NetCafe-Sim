@@ -92,9 +92,13 @@ export class NPCManager {
   private pathfinder = new Pathfinder();
   private spawnCooldown = 2.0;
 
-  private readonly doorPoint: Vec2Point = { x: 0.95, z: 9.45 };
+  // Ujung kiri & kanan trotoar deretan ruko sebagai titik masuk/keluar jalanan
+  private readonly streetEndpoints: Vec2Point[] = [
+    { x: -17.5, z: 13.8 },
+    { x: 17.5, z: 13.8 },
+  ];
 
-  // Titik berhenti bayar tepat di sisi luar Sayap L Kasir (x = -1.40) yang menghadap pintu masuk
+  // Titik berhenti bayar tepat di sisi luar Sayap L Kasir (x = -1.40)
   private readonly cashierSlots: Vec2Point[] = [
     { x: -0.82, z: 9.25 },
     { x: -0.82, z: 8.45 },
@@ -105,6 +109,12 @@ export class NPCManager {
   public clearAll(state: GameState) {
     this.customers = [];
     state.occupiedStations.clear();
+  }
+
+  private pickStreetPoint(): Vec2Point {
+    return this.streetEndpoints[
+      Math.floor(Math.random() * this.streetEndpoints.length)
+    ];
   }
 
   private pickCashierSpot(state: GameState): Vec2Point {
@@ -138,7 +148,6 @@ export class NPCManager {
     const billAmount = preset.baseRate + Math.round(duration * 0.75) + bonus;
 
     const id = crypto.randomUUID();
-    // Booking kursi saja (isSeated: false), monitor tetap standby sampai NPC duduk!
     state.occupiedStations.set(stationKey, {
       npcId: id,
       isSeated: false,
@@ -149,6 +158,7 @@ export class NPCManager {
       bill: billAmount,
     });
 
+    const spawnPos = this.pickStreetPoint();
     const seatTarget = state.localToStationWorld(
       freeStation.gx,
       freeStation.gz,
@@ -156,13 +166,13 @@ export class NPCManager {
       -0.1,
       0.38,
     );
-    const path = this.pathfinder.findPath(this.doorPoint, seatTarget, state);
+    const path = this.pathfinder.findPath(spawnPos, seatTarget, state);
 
     this.customers.push({
       id,
-      x: this.doorPoint.x,
-      z: this.doorPoint.z,
-      rotY: Math.PI,
+      x: spawnPos.x,
+      z: spawnPos.z,
+      rotY: spawnPos.x < 0 ? Math.PI / 2 : -Math.PI / 2,
       shirtColor:
         SHIRT_PALETTE[Math.floor(Math.random() * SHIRT_PALETTE.length)],
       pantsColor:
@@ -211,13 +221,13 @@ export class NPCManager {
             npc.state = "LEAVING";
             npc.path = this.pathfinder.findPath(
               { x: npc.x, z: npc.z },
-              this.doorPoint,
+              this.pickStreetPoint(),
               state,
             );
             break;
           }
 
-          const arrived = this.followPath(npc, delta, 2.3);
+          const arrived = this.followPath(npc, delta, 2.35);
           if (arrived) {
             const rot = st.rot ?? 0;
             const seat = state.localToStationWorld(
@@ -232,7 +242,6 @@ export class NPCManager {
             npc.rotY = Math.PI + rot * (Math.PI / 2);
             npc.state = "PLAYING";
 
-            // Sekarang NPC sudah duduk -> nyalakan layar monitor ke aktivitasnya!
             if (npc.targetStationKey) {
               const session = state.occupiedStations.get(npc.targetStationKey);
               if (session) session.isSeated = true;
@@ -273,9 +282,8 @@ export class NPCManager {
         }
 
         case "WALKING_TO_CASHIER": {
-          const arrived = this.followPath(npc, delta, 2.3);
+          const arrived = this.followPath(npc, delta, 2.35);
           if (arrived) {
-            // Menghadap -X (ke arah Sayap L Kasir) & reset pose jalan
             npc.rotY = -Math.PI / 2;
             npc.state = "PAYING";
             npc.walkPhase = 0;
@@ -296,7 +304,7 @@ export class NPCManager {
             npc.state = "LEAVING";
             npc.path = this.pathfinder.findPath(
               { x: npc.x, z: npc.z },
-              this.doorPoint,
+              this.pickStreetPoint(),
               state,
             );
           }
@@ -304,7 +312,7 @@ export class NPCManager {
         }
 
         case "LEAVING": {
-          const arrived = this.followPath(npc, delta, 2.4);
+          const arrived = this.followPath(npc, delta, 2.45);
           if (arrived) {
             this.customers.splice(i, 1);
             state.notify();
