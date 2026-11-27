@@ -7,8 +7,7 @@
 
 body {
   overflow: hidden;
-  background: #121211;
-  background: none;
+  background: #0f172a;
   font-family:
     "Inter",
     system-ui,
@@ -19,9 +18,12 @@ body {
 }
 
 #game-canvas {
+  position: fixed;
+  inset: 0;
   display: block;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  filter: brightness(1);
 }
 
 #crosshair {

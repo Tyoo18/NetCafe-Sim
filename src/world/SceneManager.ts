@@ -59,8 +59,15 @@ export class SceneManager {
       80,
     );
     this.camera.position.set(0.95, this.playerHeight, 6.2);
+    this.scene.add(this.camera); // <-- WAJIB ditambah supaya handRoot ke-render
 
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: false,
+      alpha: false,
+      preserveDrawingBuffer: true,
+      powerPreference: "high-performance",
+    });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
