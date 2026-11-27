@@ -1,5 +1,5 @@
 import { GameState, type ScreenActivityType } from "./GameState";
-import { Pathfinder, type Vec2Point } from "./Pathfinder";
+import { Pathfinder, type Vec2Point, type Vec3Waypoint } from "./Pathfinder";
 
 export type NPCActivity =
   | "WALKING_TO_PC"
@@ -10,7 +10,9 @@ export type NPCActivity =
 
 export interface CustomerNPC {
   id: string;
+  floor: number;
   x: number;
+  y: number;
   z: number;
   rotY: number;
   shirtColor: number;
@@ -24,7 +26,7 @@ export interface CustomerNPC {
   timer: number;
   billAmount: number;
   walkPhase: number;
-  path: Vec2Point[];
+  path: Vec3Waypoint[];
 }
 
 interface ActivityPreset {
@@ -86,24 +88,24 @@ export interface PaymentEvent {
 }
 
 export class NPCManager {
-  public readonly maxCustomers = 35;
+  public readonly maxCustomers = 30;
   public customers: CustomerNPC[] = [];
 
   private pathfinder = new Pathfinder();
   private spawnCooldown = 2.0;
 
-  // Ujung kiri & kanan trotoar deretan ruko sebagai titik masuk/keluar jalanan
+  // Ujung kiri & kanan trotoar depan deretan ruko 20m
   private readonly streetEndpoints: Vec2Point[] = [
-    { x: -17.5, z: 13.8 },
-    { x: 17.5, z: 13.8 },
+    { x: -9.2, z: 10.4 },
+    { x: 9.2, z: 10.4 },
   ];
 
-  // Titik berhenti bayar tepat di sisi luar Sayap L Kasir (x = -1.40)
+  // Titik berhenti bayar di sisi luar Sayap L Kasir Lantai 1 (x = -1.50)
   private readonly cashierSlots: Vec2Point[] = [
-    { x: -0.82, z: 9.25 },
-    { x: -0.82, z: 8.45 },
-    { x: -0.82, z: 7.65 },
-    { x: -0.15, z: 8.85 },
+    { x: -0.95, z: 5.35 },
+    { x: -0.95, z: 4.55 },
+    { x: -0.95, z: 6.15 },
+    { x: -0.35, z: 5.0 },
   ];
 
   public clearAll(state: GameState) {
@@ -120,16 +122,17 @@ export class NPCManager {
   private pickCashierSpot(state: GameState): Vec2Point {
     for (const slot of this.cashierSlots) {
       const nav = this.pathfinder.worldToNav(slot.x, slot.z);
-      if (this.pathfinder.isCellBlocked(nav.nx, nav.nz, state)) continue;
+      if (this.pathfinder.isCellBlocked(0, nav.nx, nav.nz, state)) continue;
 
       const occupied = this.customers.some(
         (c) =>
+          c.floor === 0 &&
           (c.state === "WALKING_TO_CASHIER" || c.state === "PAYING") &&
           Math.hypot(c.x - slot.x, c.z - slot.z) < 0.55,
       );
       if (!occupied) return slot;
     }
-    return { x: -0.82, z: 9.25 };
+    return { x: -0.95, z: 5.35 };
   }
 
   public spawnCustomer(state: GameState): boolean {
@@ -143,7 +146,8 @@ export class NPCManager {
       preset.minDur + Math.random() * (preset.maxDur - preset.minDur),
     );
 
-    const stationKey = state.getKey(freeStation.gx, freeStation.gz);
+    const stFloor = freeStation.floor ?? 0;
+    const stationKey = state.getKey(stFloor, freeStation.gx, freeStation.gz);
     const bonus = state.getStationBonus(stationKey);
     const billAmount = preset.baseRate + Math.round(duration * 0.75) + bonus;
 
@@ -166,11 +170,17 @@ export class NPCManager {
       -0.1,
       0.38,
     );
-    const path = this.pathfinder.findPath(spawnPos, seatTarget, state);
+    const path = this.pathfinder.findMultiFloorPath(
+      { floor: 0, x: spawnPos.x, z: spawnPos.z },
+      { floor: stFloor, x: seatTarget.x, z: seatTarget.z },
+      state,
+    );
 
     this.customers.push({
       id,
+      floor: 0,
       x: spawnPos.x,
+      y: 0.12,
       z: spawnPos.z,
       rotY: spawnPos.x < 0 ? Math.PI / 2 : -Math.PI / 2,
       shirtColor:
@@ -219,15 +229,16 @@ export class NPCManager {
               state.occupiedStations.delete(npc.targetStationKey);
             npc.targetStationKey = null;
             npc.state = "LEAVING";
-            npc.path = this.pathfinder.findPath(
-              { x: npc.x, z: npc.z },
-              this.pickStreetPoint(),
+            const street = this.pickStreetPoint();
+            npc.path = this.pathfinder.findMultiFloorPath(
+              { floor: npc.floor, x: npc.x, z: npc.z },
+              { floor: 0, x: street.x, z: street.z },
               state,
             );
             break;
           }
 
-          const arrived = this.followPath(npc, delta, 2.35);
+          const arrived = this.followPath(npc, delta, 2.35, state);
           if (arrived) {
             const rot = st.rot ?? 0;
             const seat = state.localToStationWorld(
@@ -237,7 +248,9 @@ export class NPCManager {
               -0.1,
               0.38,
             );
+            npc.floor = st.floor ?? 0;
             npc.x = seat.x;
+            npc.y = npc.floor * state.floorHeight;
             npc.z = seat.z;
             npc.rotY = Math.PI + rot * (Math.PI / 2);
             npc.state = "PLAYING";
@@ -272,9 +285,9 @@ export class NPCManager {
             }
             npc.state = "WALKING_TO_CASHIER";
             const spot = this.pickCashierSpot(state);
-            npc.path = this.pathfinder.findPath(
-              { x: npc.x, z: npc.z },
-              spot,
+            npc.path = this.pathfinder.findMultiFloorPath(
+              { floor: npc.floor, x: npc.x, z: npc.z },
+              { floor: 0, x: spot.x, z: spot.z },
               state,
             );
           }
@@ -282,8 +295,10 @@ export class NPCManager {
         }
 
         case "WALKING_TO_CASHIER": {
-          const arrived = this.followPath(npc, delta, 2.35);
+          const arrived = this.followPath(npc, delta, 2.35, state);
           if (arrived) {
+            npc.floor = 0;
+            npc.y = 0;
             npc.rotY = -Math.PI / 2;
             npc.state = "PAYING";
             npc.walkPhase = 0;
@@ -302,9 +317,10 @@ export class NPCManager {
               durationSec: npc.duration,
             });
             npc.state = "LEAVING";
-            npc.path = this.pathfinder.findPath(
-              { x: npc.x, z: npc.z },
-              this.pickStreetPoint(),
+            const street = this.pickStreetPoint();
+            npc.path = this.pathfinder.findMultiFloorPath(
+              { floor: 0, x: npc.x, z: npc.z },
+              { floor: 0, x: street.x, z: street.z },
               state,
             );
           }
@@ -312,7 +328,7 @@ export class NPCManager {
         }
 
         case "LEAVING": {
-          const arrived = this.followPath(npc, delta, 2.45);
+          const arrived = this.followPath(npc, delta, 2.45, state);
           if (arrived) {
             this.customers.splice(i, 1);
             state.notify();
@@ -323,7 +339,12 @@ export class NPCManager {
     }
   }
 
-  private followPath(npc: CustomerNPC, delta: number, speed: number): boolean {
+  private followPath(
+    npc: CustomerNPC,
+    delta: number,
+    speed: number,
+    state: GameState,
+  ): boolean {
     if (npc.path.length === 0) return true;
 
     const target = npc.path[0];
@@ -333,14 +354,19 @@ export class NPCManager {
 
     if (dist < 0.08) {
       npc.x = target.x;
+      npc.y = target.y;
       npc.z = target.z;
+      npc.floor = npc.y >= state.floorHeight * 0.6 ? 1 : 0;
       npc.path.shift();
       return npc.path.length === 0;
     }
 
     const step = Math.min(dist, speed * delta);
-    npc.x += (dx / dist) * step;
-    npc.z += (dz / dist) * step;
+    const ratio = step / dist;
+    npc.x += dx * ratio;
+    npc.y += (target.y - npc.y) * ratio;
+    npc.z += dz * ratio;
+    npc.floor = npc.y >= state.floorHeight * 0.6 ? 1 : 0;
     npc.rotY = Math.atan2(dx, dz);
     npc.walkPhase += delta * 9;
     return false;

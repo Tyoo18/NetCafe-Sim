@@ -371,7 +371,6 @@ function renderWarnetOSData() {
       row.className = "mgr-row";
       const session = state.occupiedStations.get(key);
       const isWork = state.isOperational(st);
-      const rotDeg = (st.rot ?? 0) * 90;
       const bonus = state.getStationBonus(key);
 
       let statusHtml = "";
@@ -386,7 +385,7 @@ function renderWarnetOSData() {
       }
 
       row.innerHTML = `
-        <span><strong>PC-${String(idx++).padStart(2, "0")}</strong> <small style="color:#78716c">(Grid ${st.gx},${st.gz} • ${rotDeg}°)</small></span>
+        <span><strong>PC-${String(idx++).padStart(2, "0")}</strong> <small style="color:#78716c">(Lt.${(st.floor ?? 0) + 1} • Grid ${st.gx},${st.gz})</small></span>
         ${statusHtml}
       `;
       mgrStationListEl.appendChild(row);
@@ -486,7 +485,7 @@ let isTargetingDoorSign = false;
 let isTargetingOpDesk = false;
 let targetedBoxId: string | null = null;
 let targetedGroundId: string | null = null;
-let hoveredCell: { gx: number; gz: number } | null = null;
+let hoveredCell: { floor: number; gx: number; gz: number } | null = null;
 
 function setPrompt(text: string | null) {
   if (!text) {
@@ -572,12 +571,15 @@ function updateTarget(delta: number) {
 
   // 3. Cek Barang di Lantai
   let hitGround = handBoxRenderer.findTargetedGroundItem(raycaster);
-  const floorHits = raycaster.intersectObject(room.floorMesh);
-  const floorPt = floorHits.length > 0 ? floorHits[0].point : null;
+  const floorHits = raycaster.intersectObjects(room.floorMeshes);
+  const floorHit = floorHits.length > 0 ? floorHits[0] : null;
+  const floorPt = floorHit ? floorHit.point : null;
+  const hitFloor = floorPt && floorPt.y > 2.0 ? 1 : 0;
 
   if (!hitGround && floorPt) {
     let bestDist = 0.38;
     for (const g of state.groundItems) {
+      if ((g.floor ?? 0) !== hitFloor) continue;
       const d = Math.hypot(g.x - floorPt.x, g.z - floorPt.z);
       if (d < bestDist) {
         bestDist = d;
@@ -601,17 +603,17 @@ function updateTarget(delta: number) {
   // 4. Cek Grid Lantai / Meja PC
   if (floorPt) {
     const { gx, gz } = state.worldToGrid(floorPt.x, floorPt.z);
-    if (state.isValidCell(gx, gz)) {
-      hoveredCell = { gx, gz };
+    if (state.isValidCell(hitFloor, gx, gz)) {
+      hoveredCell = { floor: hitFloor, gx, gz };
       const center = state.gridToWorld(gx, gz);
       const heldItem = state.getActiveHandItem();
-      const key = state.getKey(gx, gz);
+      const key = state.getKey(hitFloor, gx, gz);
       const st = state.stations.get(key);
 
       if (heldItem) {
-        const check = state.canPlaceActiveItem(gx, gz);
+        const check = state.canPlaceActiveItem(hitFloor, gx, gz);
         const previewRot = st ? (st.rot ?? 0) : state.placementRotation;
-        room.updateHover(center.x, center.z, check.ok, previewRot);
+        room.updateHover(hitFloor, center.x, center.z, check.ok, previewRot);
         setPrompt(
           check.ok
             ? `[Klik] Pasang ${ITEM_CATALOG[heldItem].label}  |  [R] Putar  |  [G] Drop`
@@ -625,7 +627,7 @@ function updateTarget(delta: number) {
       } else {
         room.hideHover();
         const session = state.occupiedStations.get(key);
-        if (state.isReservedCell(gx, gz)) {
+        if (state.isReservedCell(hitFloor, gx, gz)) {
           setPrompt(null);
           if (feedbackTimer <= 0)
             inspectEl.textContent = "Area Booth OP & Pintu Masuk";
@@ -707,10 +709,16 @@ function handlePrimaryAction() {
   if (hoveredCell) {
     const item = state.getActiveHandItem();
     if (!item) return;
-    if (state.placeActiveItem(hoveredCell.gx, hoveredCell.gz)) {
+    if (
+      state.placeActiveItem(hoveredCell.floor, hoveredCell.gx, hoveredCell.gz)
+    ) {
       showFeedback(`Terpasang: ${ITEM_CATALOG[item].label}`);
     } else {
-      const check = state.canPlaceActiveItem(hoveredCell.gx, hoveredCell.gz);
+      const check = state.canPlaceActiveItem(
+        hoveredCell.floor,
+        hoveredCell.gx,
+        hoveredCell.gz,
+      );
       if (check.reason) showFeedback(check.reason);
     }
   }
@@ -752,9 +760,15 @@ window.addEventListener("keydown", (e) => {
     if (
       !state.getActiveHandItem() &&
       hoveredCell &&
-      state.stations.has(state.getKey(hoveredCell.gx, hoveredCell.gz))
+      state.stations.has(
+        state.getKey(hoveredCell.floor, hoveredCell.gx, hoveredCell.gz),
+      )
     ) {
-      const res = state.rotateExistingStation(hoveredCell.gx, hoveredCell.gz);
+      const res = state.rotateExistingStation(
+        hoveredCell.floor,
+        hoveredCell.gx,
+        hoveredCell.gz,
+      );
       showFeedback(res.msg);
     } else {
       const deg = state.rotatePlacement();
@@ -765,7 +779,7 @@ window.addEventListener("keydown", (e) => {
 
   if (e.code === "KeyG") {
     const drop = getFrontDropPoint();
-    const res = state.dropHeldItem(drop.x, drop.z);
+    const res = state.dropHeldItem(sceneMgr.getPlayerFloor(), drop.x, drop.z);
     showFeedback(res.msg);
     return;
   }
@@ -773,6 +787,7 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyF" && hoveredCell) {
     const drop = getFrontDropPoint();
     const res = state.pickupFromStation(
+      hoveredCell.floor,
       hoveredCell.gx,
       hoveredCell.gz,
       drop.x,

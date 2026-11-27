@@ -30,7 +30,7 @@ export class SceneManager {
 
   private keys = new Set<string>();
   private readonly playerHeight = 1.65;
-  private readonly playerRadius = 0.32;
+  private readonly playerRadius = 0.3;
 
   private hemiLight: THREE.HemisphereLight;
   private dirLight: THREE.DirectionalLight;
@@ -49,17 +49,17 @@ export class SceneManager {
   ) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color("#0f172a");
-    this.fog = new THREE.FogExp2("#0f172a", 0.013);
+    this.fog = new THREE.FogExp2("#0f172a", 0.014);
     this.scene.fog = this.fog;
 
     this.camera = new THREE.PerspectiveCamera(
       70,
       window.innerWidth / window.innerHeight,
       0.1,
-      75,
+      65,
     );
-    this.camera.position.set(0.95, this.playerHeight, 6.2);
-    // Wajib masuk scene agar viewmodel tangan di HandAndBoxRenderer ter-render
+    // Posisi awal di tengah Lantai 1 menghadap ke dalam ruangan
+    this.camera.position.set(0.6, this.playerHeight, 3.8);
     this.scene.add(this.camera);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -75,7 +75,7 @@ export class SceneManager {
     this.scene.add(this.hemiLight);
 
     this.dirLight = new THREE.DirectionalLight("#dbeafe", 1.45);
-    this.dirLight.position.set(-14, 24, 18);
+    this.dirLight.position.set(-10, 22, 16);
     this.scene.add(this.dirLight);
 
     this.setAtmosphere("night");
@@ -114,7 +114,7 @@ export class SceneManager {
     if (mode === "night") {
       this.scene.background = new THREE.Color("#0f172a");
       this.fog.color.set("#0f172a");
-      this.fog.density = 0.013;
+      this.fog.density = 0.014;
       this.hemiLight.color.set("#93c5fd");
       this.hemiLight.groundColor.set("#334155");
       this.hemiLight.intensity = 1.65;
@@ -123,7 +123,7 @@ export class SceneManager {
     } else if (mode === "dusk") {
       this.scene.background = new THREE.Color("#2d1b2e");
       this.fog.color.set("#2d1b2e");
-      this.fog.density = 0.012;
+      this.fog.density = 0.013;
       this.hemiLight.color.set("#fdba74");
       this.hemiLight.groundColor.set("#334155");
       this.hemiLight.intensity = 1.5;
@@ -164,10 +164,11 @@ export class SceneManager {
       document.exitPointerLock();
     }
 
-    const endPos = new THREE.Vector3(-2.65, 1.32, 9.05);
+    // Zoom ke monitor OP di meja depan-kiri Lantai 1
+    const endPos = new THREE.Vector3(-2.6, 1.32, 5.65);
     const dummyCam = new THREE.PerspectiveCamera();
     dummyCam.position.copy(endPos);
-    dummyCam.lookAt(-2.65, 1.28, 8.32);
+    dummyCam.lookAt(-2.6, 1.28, 6.4);
 
     this.camTransition = {
       active: true,
@@ -193,6 +194,11 @@ export class SceneManager {
     };
   }
 
+  public getPlayerFloor(): number {
+    const feetY = this.camera.position.y - this.playerHeight;
+    return feetY >= 2.2 ? 1 : 0;
+  }
+
   private checkCollision(
     x: number,
     z: number,
@@ -200,22 +206,33 @@ export class SceneManager {
     extraColliders: WorldCollider[],
   ): boolean {
     const r = this.playerRadius;
+    const feetY = this.camera.position.y - this.playerHeight;
+    const currentFloor = feetY >= 2.2 ? 1 : 0;
 
-    if (z < -10 + r || z > 21.4 - r) return true;
+    // Batas belakang & depan jalan raya
+    if (z < -7.0 + r || z > 17.6 - r) return true;
 
-    if (z < 10.0) {
-      if (x < -10 + r || x > 10 - r) return true;
+    // Batas dinding kiri/kanan: di dalam ruko x = -4..+4, di trotoar/jalan x = -9.6..+9.6
+    if (z < 7.0) {
+      if (x < -4.0 + r || x > 4.0 - r) return true;
     } else {
-      if (x < -18.5 + r || x > 18.5 - r) return true;
+      if (currentFloor === 1) return true; // Tidak bisa tembus kaca Lantai 2 ke luar
+      if (x < -9.6 + r || x > 9.6 - r) return true;
     }
 
-    if (z > 9.89 - r && z < 10.11 + r) {
-      if (x < 0.15 + r || x > 1.75 - r) {
+    // Fasad dinding depan Lantai 1 (z = 7.0) kecuali lubang pintu masuk (x: 0.42 .. 1.98)
+    if (currentFloor === 0 && z > 6.89 - r && z < 7.11 + r) {
+      if (x < 0.42 + r || x > 1.98 - r) {
         return true;
       }
     }
 
+    // Collider dinding tangga, pagar Lantai 2 & properti outdoor sesuai ketinggian Y
     for (const box of extraColliders) {
+      const minY = box.minY ?? -0.5;
+      const maxY = box.maxY ?? 8.0;
+      if (feetY + 0.3 > maxY || feetY + this.playerHeight < minY) continue;
+
       if (
         x > box.minX - r &&
         x < box.maxX + r &&
@@ -226,18 +243,24 @@ export class SceneManager {
       }
     }
 
-    if (x > -3.72 - r && x < -1.38 + r && z > 8.08 - r && z < 8.84 + r) {
-      return true;
-    }
-    if (x > -3.1 - r && x < -1.38 + r && z > 8.8 - r && z < 9.95 + r) {
-      return true;
+    // Meja OP Bentuk L di Lantai 1 (x: -3.70..-1.50, z: 4.85..6.65)
+    if (currentFloor === 0) {
+      if (x > -3.73 - r && x < -1.47 + r && z > 5.94 - r && z < 6.66 + r) {
+        return true;
+      }
+      if (x > -2.19 - r && x < -1.47 + r && z > 4.83 - r && z < 5.95 + r) {
+        return true;
+      }
     }
 
-    if (z < 10.2) {
+    // Meja PC di lantai tempat pemain berada
+    if (z < 7.1) {
       const { gx, gz } = state.worldToGrid(x, z);
       for (let dz = -1; dz <= 1; dz++) {
         for (let dx = -1; dx <= 1; dx++) {
-          const st = state.stations.get(state.getKey(gx + dx, gz + dz));
+          const st = state.stations.get(
+            state.getKey(currentFloor, gx + dx, gz + dz),
+          );
           if (!st || !st.parts.desk) continue;
 
           const rot = st.rot ?? 0;
@@ -303,10 +326,15 @@ export class SceneManager {
     }
 
     if (!this.isComputerMode) {
-      const targetEyeY =
-        getGroundHeight(this.camera.position.z) + this.playerHeight;
+      const currentFeetY = this.camera.position.y - this.playerHeight;
+      const targetGroundY = getGroundHeight(
+        this.camera.position.x,
+        currentFeetY,
+        this.camera.position.z,
+      );
+      const targetEyeY = targetGroundY + this.playerHeight;
       this.camera.position.y +=
-        (targetEyeY - this.camera.position.y) * Math.min(1, delta * 14);
+        (targetEyeY - this.camera.position.y) * Math.min(1, delta * 18);
     }
 
     if (!this.controls.isLocked) {
@@ -338,7 +366,7 @@ export class SceneManager {
     move.normalize();
 
     const isSprint = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
-    const speed = isSprint ? 7.2 : 4.4;
+    const speed = isSprint ? 6.8 : 4.2;
     const stepX = move.x * speed * delta;
     const stepZ = move.z * speed * delta;
 

@@ -24,7 +24,8 @@ export class DebugPanel {
         if (!state.isShopOpen) state.toggleShopOpen();
         for (let i = 0; i < 15; i++) npcMgr.spawnCustomer(state);
       },
-      spawn98Complete: () => state.forceSpawnSetups(98, false),
+      spawnAllComplete: () =>
+        state.forceSpawnSetups(state.getMaxStations(), false),
       clearAll: () => {
         npcMgr.clearAll(state);
         state.clearAll();
@@ -42,7 +43,9 @@ export class DebugPanel {
 
     gui.add(actions, "spawnCustomer").name("Spawn 1 Pelanggan");
     gui.add(actions, "spawn15Customers").name("Spawn 15 Pelanggan");
-    gui.add(actions, "spawn98Complete").name("Spawn 98 Setup Lengkap");
+    gui
+      .add(actions, "spawnAllComplete")
+      .name(`Spawn ${state.getMaxStations()} Setup Lengkap (2 Lt)`);
     gui.add(actions, "clearAll").name("Kosongkan Ruangan");
     gui.add(actions, "addMoney").name("Tambah Saldo +$10,000");
     gui.add(actions, "reloadBrowser").name("Save & Reload Halaman (F5)");

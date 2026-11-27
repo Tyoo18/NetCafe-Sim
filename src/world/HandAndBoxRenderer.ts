@@ -7,7 +7,7 @@ import {
   type ParcelBox,
   SMALL_ITEMS,
 } from "../core/GameState";
-import { getGroundHeight } from "./RoomBuilder";
+import { getSurfaceHeight } from "./RoomBuilder";
 
 const ALL_TYPES: ComponentType[] = [
   "desk",
@@ -422,7 +422,7 @@ export class HandAndBoxRenderer {
     const boxCount = Math.min(state.boxes.length, this.maxBoxes);
     for (let i = 0; i < boxCount; i++) {
       const b = state.boxes[i];
-      const baseY = getGroundHeight(b.z);
+      const baseY = getSurfaceHeight(b.floor ?? 0, b.x, b.z);
 
       this.dummy.position.set(b.x, baseY + 0.22, b.z);
       this.dummy.rotation.set(0, 0, 0);
@@ -472,7 +472,9 @@ export class HandAndBoxRenderer {
       const idx = list.length;
       list.push(g);
 
-      const yOffset = getGroundHeight(g.z) + this.getGroundYOffset(g.item);
+      const yOffset =
+        getSurfaceHeight(g.floor ?? 0, g.x, g.z) +
+        this.getGroundYOffset(g.item);
       this.dummy.position.set(g.x, yOffset, g.z);
       this.dummy.rotation.set(g.item === "fan" ? Math.PI / 2 : 0, g.rotY, 0);
       this.dummy.updateMatrix();

@@ -17,7 +17,7 @@ export type ScreenActivityType =
 
 export interface ActiveSessionInfo {
   npcId: string;
-  isSeated: boolean; // false saat NPC masih jalan, true saat sudah duduk
+  isSeated: boolean;
   activity: ScreenActivityType;
   activityLabel: string;
   duration: number;
@@ -28,7 +28,7 @@ export interface ActiveSessionInfo {
 export interface TransactionLog {
   time: string;
   label: string;
-  amount: number; // positif = masuk, negatif = keluar
+  amount: number;
 }
 
 export const MANDATORY_ITEMS: ComponentType[] = [
@@ -73,6 +73,7 @@ export const ITEM_CATALOG: Record<
 };
 
 export interface StationSlot {
+  floor: number; // 0 = Lantai 1, 1 = Lantai 2
   gx: number;
   gz: number;
   rot: number;
@@ -82,6 +83,7 @@ export interface StationSlot {
 export interface ParcelBox {
   id: string;
   item: ComponentType;
+  floor: number;
   x: number;
   z: number;
 }
@@ -89,22 +91,30 @@ export interface ParcelBox {
 export interface GroundItem {
   id: string;
   item: ComponentType;
+  floor: number;
   x: number;
   z: number;
   rotY: number;
 }
 
 export class GameState {
-  public readonly roomSize = 20;
+  // Ukuran Ruko Jakarta-style FPV: Lebar 8m (4 grid) x Panjang 14m (7 grid), 2 Lantai
+  public readonly roomWidth = 8;
+  public readonly roomDepth = 14;
   public readonly cellSize = 2;
-  public readonly gridCount = this.roomSize / this.cellSize;
+  public readonly gridCols = this.roomWidth / this.cellSize; // 4 (gx: 0..3)
+  public readonly gridRows = this.roomDepth / this.cellSize; // 7 (gz: 0..6)
+  public readonly floorCount = 2;
+  public readonly floorHeight = 3.5;
+
   public readonly maxInventory = 4;
-  private readonly saveKey = "warnet_sim_v7";
+  private readonly saveKey = "warnet_sim_v8";
 
   public money = 1500;
   public isShopOpen = false;
   public customersServed = 0;
   public placementRotation = 0;
+  public isResetting = false;
 
   public stations: Map<string, StationSlot> = new Map();
   public occupiedStations: Map<string, ActiveSessionInfo> = new Map();
@@ -116,7 +126,6 @@ export class GameState {
   public carriedLargeItem: ComponentType | null = null;
   public inventory: ComponentType[] = [];
   public activeSlot: number | null = 0;
-  public isResetting = false;
 
   private listeners: Array<() => void> = [];
 
@@ -132,44 +141,56 @@ export class GameState {
     this.listeners.forEach((fn) => fn());
   }
 
-  public getKey(gx: number, gz: number): string {
-    return `${gx},${gz}`;
+  public getKey(floor: number, gx: number, gz: number): string {
+    return `${floor}:${gx},${gz}`;
   }
 
-  public isValidCell(gx: number, gz: number): boolean {
-    return gx >= 0 && gx < this.gridCount && gz >= 0 && gz < this.gridCount;
+  public isValidCell(floor: number, gx: number, gz: number): boolean {
+    return (
+      floor >= 0 &&
+      floor < this.floorCount &&
+      gx >= 0 &&
+      gx < this.gridCols &&
+      gz >= 0 &&
+      gz < this.gridRows
+    );
   }
 
-  // Reservasi area Meja OP Bentuk L (gx 3..4, gz 8..9) & Pintu Masuk (gx 5, gz 9)
-  public isReservedCell(gx: number, gz: number): boolean {
-    if (gz === 9 && (gx === 3 || gx === 4 || gx === 5)) return true;
-    if (gz === 8 && gx === 4) return true;
+  // Area non-PC:
+  // - Tangga & lubang tangga di pojok belakang kiri (gx = 0, gz = 0..2) pada Lantai 1 & 2
+  // - Meja OP Bentuk L + Pintu Masuk di depan Lantai 1 (gz = 6, gx = 0..2 & gz = 5, gx = 0)
+  public isReservedCell(floor: number, gx: number, gz: number): boolean {
+    if (gx === 0 && gz >= 0 && gz <= 2) return true;
+    if (floor === 0) {
+      if (gz === 6 && (gx === 0 || gx === 1 || gx === 2)) return true;
+      if (gz === 5 && gx === 0) return true;
+    }
     return false;
   }
 
   public getMaxStations(): number {
     let total = 0;
-    for (let gz = 0; gz < this.gridCount; gz++) {
-      for (let gx = 0; gx < this.gridCount; gx++) {
-        if (!this.isReservedCell(gx, gz)) total++;
+    for (let f = 0; f < this.floorCount; f++) {
+      for (let gz = 0; gz < this.gridRows; gz++) {
+        for (let gx = 0; gx < this.gridCols; gx++) {
+          if (!this.isReservedCell(f, gx, gz)) total++;
+        }
       }
     }
     return total;
   }
 
   public worldToGrid(x: number, z: number): { gx: number; gz: number } {
-    const half = this.roomSize / 2;
     return {
-      gx: Math.floor((x + half) / this.cellSize),
-      gz: Math.floor((z + half) / this.cellSize),
+      gx: Math.floor((x + this.roomWidth / 2) / this.cellSize),
+      gz: Math.floor((z + this.roomDepth / 2) / this.cellSize),
     };
   }
 
   public gridToWorld(gx: number, gz: number): { x: number; z: number } {
-    const half = this.roomSize / 2;
     return {
-      x: -half + gx * this.cellSize + this.cellSize / 2,
-      z: -half + gz * this.cellSize + this.cellSize / 2,
+      x: -this.roomWidth / 2 + gx * this.cellSize + this.cellSize / 2,
+      z: -this.roomDepth / 2 + gz * this.cellSize + this.cellSize / 2,
     };
   }
 
@@ -197,10 +218,11 @@ export class GameState {
   }
 
   public rotateExistingStation(
+    floor: number,
     gx: number,
     gz: number,
   ): { ok: boolean; msg: string } {
-    const key = this.getKey(gx, gz);
+    const key = this.getKey(floor, gx, gz);
     if (this.occupiedStations.has(key)) {
       return {
         ok: false,
@@ -292,6 +314,7 @@ export class GameState {
     this.boxes.push({
       id: crypto.randomUUID(),
       item,
+      floor: 0,
       x: spot.x,
       z: spot.z,
     });
@@ -302,20 +325,20 @@ export class GameState {
   }
 
   private findDropSpot(): { x: number; z: number } | null {
-    // Paket kurir turun rapi di teras depan warnet (z: 10.65 .. 11.95)
+    // Teras depan ruko (z: 7.55 .. 8.85)
     const candidates: Array<{ x: number; z: number }> = [];
-    for (const z of [10.75, 11.45, 12.1]) {
-      for (const x of [2.4, 3.2, 4.0, 4.8, 5.6, 6.4, -2.5, -3.3, -4.1]) {
+    for (const z of [7.6, 8.25, 8.85]) {
+      for (const x of [2.3, 3.0, 3.7, -0.6, -1.3, -2.0, -2.7, -3.4]) {
         candidates.push({ x, z });
       }
     }
 
     for (const c of candidates) {
       const hasBox = this.boxes.some(
-        (b) => Math.hypot(b.x - c.x, b.z - c.z) < 0.55,
+        (b) => b.floor === 0 && Math.hypot(b.x - c.x, b.z - c.z) < 0.55,
       );
       const hasItem = this.groundItems.some(
-        (g) => Math.hypot(g.x - c.x, g.z - c.z) < 0.55,
+        (g) => g.floor === 0 && Math.hypot(g.x - c.x, g.z - c.z) < 0.55,
       );
       if (!hasBox && !hasItem) return c;
     }
@@ -332,6 +355,7 @@ export class GameState {
     this.groundItems.push({
       id: crypto.randomUUID(),
       item: box.item,
+      floor: box.floor,
       x: box.x,
       z: box.z,
       rotY: (Math.random() - 0.5) * 0.5,
@@ -381,6 +405,7 @@ export class GameState {
   }
 
   public dropHeldItem(
+    floor: number,
     dropX: number,
     dropZ: number,
   ): { ok: boolean; msg: string } {
@@ -398,12 +423,14 @@ export class GameState {
       }
     }
 
-    // Bisa taruh barang di lantai dalam warnet (z: -9.3..9.3) maupun di teras/trotoar depan (z: 10.5..14.6)
-    const clampX = Math.max(-9.3, Math.min(9.3, dropX));
-    const clampZ = Math.max(-9.3, Math.min(14.6, dropZ));
+    const clampX = Math.max(-3.5, Math.min(3.5, dropX));
+    const maxZ = floor === 1 ? 6.5 : 11.4;
+    const clampZ = Math.max(-6.5, Math.min(maxZ, dropZ));
+
     this.groundItems.push({
       id: crypto.randomUUID(),
       item,
+      floor,
       x: clampX,
       z: clampZ,
       rotY: (Math.random() - 0.5) * 0.6,
@@ -415,20 +442,21 @@ export class GameState {
   }
 
   public canPlaceActiveItem(
+    floor: number,
     gx: number,
     gz: number,
   ): { ok: boolean; reason?: string } {
     const item = this.getActiveHandItem();
     if (!item) return { ok: false, reason: "Tangan kosong" };
-    if (!this.isValidCell(gx, gz)) return { ok: false };
-    if (this.isReservedCell(gx, gz)) {
+    if (!this.isValidCell(floor, gx, gz)) return { ok: false };
+    if (this.isReservedCell(floor, gx, gz)) {
       return {
         ok: false,
-        reason: "Area Meja OP & Pintu Masuk tidak bisa dipasang PC",
+        reason: "Area Tangga, Meja OP & Pintu tidak bisa dipasang PC",
       };
     }
 
-    const key = this.getKey(gx, gz);
+    const key = this.getKey(floor, gx, gz);
     if (this.occupiedStations.has(key)) {
       return { ok: false, reason: "Sedang dibooking/dipakai pelanggan!" };
     }
@@ -453,16 +481,16 @@ export class GameState {
     return { ok: true };
   }
 
-  public placeActiveItem(gx: number, gz: number): boolean {
+  public placeActiveItem(floor: number, gx: number, gz: number): boolean {
     const item = this.getActiveHandItem();
     if (!item) return false;
-    const check = this.canPlaceActiveItem(gx, gz);
+    const check = this.canPlaceActiveItem(floor, gx, gz);
     if (!check.ok) return false;
 
-    const key = this.getKey(gx, gz);
+    const key = this.getKey(floor, gx, gz);
     let station = this.stations.get(key);
     if (!station) {
-      station = { gx, gz, rot: this.placementRotation, parts: {} };
+      station = { floor, gx, gz, rot: this.placementRotation, parts: {} };
       this.stations.set(key, station);
     }
 
@@ -485,12 +513,13 @@ export class GameState {
   }
 
   public pickupFromStation(
+    floor: number,
     gx: number,
     gz: number,
     fallbackDropX: number,
     fallbackDropZ: number,
   ): { ok: boolean; msg: string } {
-    const key = this.getKey(gx, gz);
+    const key = this.getKey(floor, gx, gz);
     if (this.occupiedStations.has(key)) {
       return {
         ok: false,
@@ -530,12 +559,13 @@ export class GameState {
     }
 
     if (droppedToFloor) {
-      // Bisa taruh barang di lantai dalam warnet (z: -9.3..9.3) maupun di teras/trotoar depan (z: 10.5..14.6)
-      const clampX = Math.max(-9.3, Math.min(9.3, fallbackDropX));
-      const clampZ = Math.max(-9.3, Math.min(14.6, fallbackDropZ));
+      const clampX = Math.max(-3.5, Math.min(3.5, fallbackDropX));
+      const maxZ = floor === 1 ? 6.5 : 11.4;
+      const clampZ = Math.max(-6.5, Math.min(maxZ, fallbackDropZ));
       this.groundItems.push({
         id: crypto.randomUUID(),
         item: targetPart,
+        floor,
         x: clampX,
         z: clampZ,
         rotY: (Math.random() - 0.5) * 0.5,
@@ -591,15 +621,26 @@ export class GameState {
       this.isShopOpen = parsed.isShopOpen ?? false;
       this.customersServed = parsed.customersServed ?? 0;
       this.transactions = parsed.transactions ?? [];
-      this.boxes = parsed.boxes ?? [];
-      this.groundItems = parsed.groundItems ?? [];
+      this.boxes = (parsed.boxes ?? []).map((b: ParcelBox) => ({
+        ...b,
+        floor: b.floor ?? 0,
+      }));
+      this.groundItems = (parsed.groundItems ?? []).map((g: GroundItem) => ({
+        ...g,
+        floor: g.floor ?? 0,
+      }));
       this.carriedLargeItem = parsed.carriedLargeItem ?? null;
       this.inventory = parsed.inventory ?? [];
       this.activeSlot = parsed.activeSlot ?? 0;
       this.stations.clear();
       for (const st of parsed.stations ?? []) {
-        if (!this.isReservedCell(st.gx, st.gz)) {
-          this.stations.set(this.getKey(st.gx, st.gz), {
+        const floor = st.floor ?? 0;
+        if (
+          this.isValidCell(floor, st.gx, st.gz) &&
+          !this.isReservedCell(floor, st.gx, st.gz)
+        ) {
+          this.stations.set(this.getKey(floor, st.gx, st.gz), {
+            floor,
             gx: st.gx,
             gz: st.gz,
             rot: st.rot ?? 0,
@@ -616,26 +657,29 @@ export class GameState {
     this.stations.clear();
     this.occupiedStations.clear();
     let placed = 0;
-    for (let gz = 0; gz < this.gridCount; gz++) {
-      for (let gx = 0; gx < this.gridCount; gx++) {
-        if (this.isReservedCell(gx, gz)) continue;
-        if (placed >= count) break;
-        this.stations.set(this.getKey(gx, gz), {
-          gx,
-          gz,
-          rot: 0,
-          parts: {
-            desk: 1,
-            chair: 1,
-            pc: 1,
-            monitor: 1,
-            keyboard: 1,
-            mouse: incompleteMouse ? undefined : 1,
-            headset: 1,
-            fan: 1,
-          },
-        });
-        placed++;
+    for (let f = 0; f < this.floorCount; f++) {
+      for (let gz = 0; gz < this.gridRows; gz++) {
+        for (let gx = 0; gx < this.gridCols; gx++) {
+          if (this.isReservedCell(f, gx, gz)) continue;
+          if (placed >= count) break;
+          this.stations.set(this.getKey(f, gx, gz), {
+            floor: f,
+            gx,
+            gz,
+            rot: 0,
+            parts: {
+              desk: 1,
+              chair: 1,
+              pc: 1,
+              monitor: 1,
+              keyboard: 1,
+              mouse: incompleteMouse ? undefined : 1,
+              headset: 1,
+              fan: 1,
+            },
+          });
+          placed++;
+        }
       }
     }
     this.saveToStorage();

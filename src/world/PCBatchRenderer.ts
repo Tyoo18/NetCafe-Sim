@@ -583,6 +583,7 @@ export class PCBatchRenderer {
       const operational = state.isOperational(st);
       const session = state.occupiedStations.get(key);
 
+      const floorY = (st.floor ?? 0) * state.floorHeight;
       const setPartMatrix = (
         mesh: THREE.InstancedMesh,
         idx: number,
@@ -593,7 +594,7 @@ export class PCBatchRenderer {
         extraRy = 0,
       ) => {
         const pos = state.localToStationWorld(st.gx, st.gz, rot, lx, lz);
-        this.dummy.position.set(pos.x, ly, pos.z);
+        this.dummy.position.set(pos.x, floorY + ly, pos.z);
         this.dummy.rotation.set(extraRx, rotAngle + extraRy, 0);
         this.dummy.updateMatrix();
         mesh.setMatrixAt(idx, this.dummy.matrix);

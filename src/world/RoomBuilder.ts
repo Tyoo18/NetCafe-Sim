@@ -9,18 +9,39 @@ export interface WorldCollider {
   maxX: number;
   minZ: number;
   maxZ: number;
+  minY?: number;
+  maxY?: number;
 }
 
-export function getGroundHeight(z: number): number {
-  if (z <= 10.0) return 0;
-  if (z <= 12.4) return 0.04;
-  if (z <= 15.2) return 0.12;
-  if (z <= 21.6) return 0;
-  return 0.12;
+export function getGroundHeight(x: number, feetY: number, z: number): number {
+  // Outdoor depan ruko (z > 7.0)
+  if (z > 7.0) {
+    if (z <= 9.2) return 0.04; // Teras depan
+    if (z <= 11.8) return 0.12; // Trotoar
+    if (z <= 17.8) return 0.0; // Jalan aspal
+    return 0.12; // Trotoar seberang
+  }
+
+  // Area Tangga di pojok belakang kiri (x: -4.0 .. -2.45, z: -7.0 .. -1.0)
+  if (x >= -4.0 && x <= -2.45 && z >= -7.0 && z <= -1.0) {
+    if (z <= -5.2) return 3.5; // Bordes atas Lantai 2
+    const t = (-1.0 - z) / 4.2; // 0 di z=-1.0 sampai 1 di z=-5.2
+    return Math.max(0, Math.min(3.5, t * 3.5));
+  }
+
+  // Ruangan Lantai 1 vs Lantai 2 berdasarkan ketinggian pemain saat ini
+  return feetY >= 2.2 ? 3.5 : 0.0;
+}
+
+export function getSurfaceHeight(floor: number, x: number, z: number): number {
+  if (z > 7.0) return getGroundHeight(x, 0, z);
+  return floor * 3.5;
 }
 
 export class RoomBuilder {
-  public floorMesh: THREE.Mesh;
+  public floor1Mesh: THREE.Mesh;
+  public floor2Mesh: THREE.Mesh;
+  public floorMeshes: THREE.Mesh[];
   public opCounterGroup: THREE.Group | undefined;
   public doorSignGroup: THREE.Group;
   public colliders: WorldCollider[] = [];
@@ -39,64 +60,95 @@ export class RoomBuilder {
   private porchLampMat!: THREE.MeshBasicMaterial;
   private lightPoolMat!: THREE.MeshBasicMaterial;
 
-  private indoorLight!: THREE.PointLight;
-  private porchLight!: THREE.PointLight;
+  private indoorLight1!: THREE.PointLight;
+  private indoorLight2!: THREE.PointLight;
   private streetLight!: THREE.PointLight;
 
   constructor(scene: THREE.Scene, state: GameState) {
-    const size = state.roomSize;
-    const wallHeight = 3.4;
-    const half = size / 2;
+    const w = state.roomWidth; // 8m (x: -4 .. +4)
+    const d = state.roomDepth; // 14m (z: -7 .. +7)
+    const halfW = w / 2; // 4
+    const halfD = d / 2; // 7
+    const f2Y = state.floorHeight; // 3.5
+    const ceilY = 6.7;
 
-    // 1. LANTAI KERAMIK & GRID INDOOR
+    // 1. LANTAI 1 & LANTAI 2 (DENGAN LUBANG TANGGA DI X: -4..-2.45, Z: -7..-0.8)
     const floorTex = this.createTileTexture(
       "#2d3648",
       "#364156",
       "#1e2533",
-      10,
+      4,
+      7,
     );
-    const floorGeo = new THREE.PlaneGeometry(size, size);
-    floorGeo.rotateX(-Math.PI / 2);
     const floorMat = new THREE.MeshLambertMaterial({ map: floorTex });
-    this.floorMesh = new THREE.Mesh(floorGeo, floorMat);
-    scene.add(this.floorMesh);
 
-    const grid = new THREE.GridHelper(
-      size,
-      state.gridCount,
-      "#475569",
-      "#2d3748",
-    );
-    grid.position.y = 0.01;
-    scene.add(grid);
+    const floor1Geo = new THREE.PlaneGeometry(w, d);
+    floor1Geo.rotateX(-Math.PI / 2);
+    this.floor1Mesh = new THREE.Mesh(floor1Geo, floorMat);
+    scene.add(this.floor1Mesh);
 
-    const ceilingGeo = new THREE.PlaneGeometry(size, size);
-    ceilingGeo.rotateX(Math.PI / 2);
-    const ceiling = new THREE.Mesh(
-      ceilingGeo,
-      new THREE.MeshLambertMaterial({ color: "#1b2230" }),
-    );
-    ceiling.position.y = wallHeight;
+    const grid1 = new THREE.GridHelper(14, 7, "#475569", "#2d3748");
+    grid1.scale.set(w / 14, 1, 1);
+    grid1.position.y = 0.01;
+    scene.add(grid1);
+
+    // Lantai 2 terdiri dari 2 bidang (bagian kanan penuh x: -2.45..+4, dan bagian depan kiri x: -4..-2.45, z: -0.8..+7)
+    const f2RightW = 6.45; // -2.45 .. +4.0
+    const f2FrontD = 7.8; // -0.8 .. +7.0
+    const f2SlabMat = new THREE.MeshLambertMaterial({ color: "#1b2230" });
+
+    const f2TopRight = new THREE.PlaneGeometry(f2RightW, d);
+    f2TopRight.rotateX(-Math.PI / 2);
+    f2TopRight.translate(0.775, f2Y, 0);
+
+    const f2TopFrontLeft = new THREE.PlaneGeometry(1.55, f2FrontD);
+    f2TopFrontLeft.rotateX(-Math.PI / 2);
+    f2TopFrontLeft.translate(-3.225, f2Y, 3.1);
+
+    this.floor2Mesh = this.mergeGeos([f2TopRight, f2TopFrontLeft], floorMat);
+    scene.add(this.floor2Mesh);
+    this.floorMeshes = [this.floor1Mesh, this.floor2Mesh];
+
+    // Plat dak beton bawah Lantai 2 (tebal 0.16m dari y=3.34 ke 3.50)
+    const slabGeos: THREE.BufferGeometry[] = [];
+    this.pushBox(slabGeos, f2RightW, 0.16, d, 0.775, f2Y - 0.08, 0);
+    this.pushBox(slabGeos, 1.55, 0.16, f2FrontD, -3.225, f2Y - 0.08, 3.1);
+    scene.add(this.mergeGeos(slabGeos, f2SlabMat));
+
+    const grid2 = new THREE.GridHelper(14, 7, "#475569", "#2d3748");
+    grid2.scale.set(w / 14, 1, 1);
+    grid2.position.y = f2Y + 0.01;
+    scene.add(grid2);
+
+    // Plafon Lantai 2
+    const ceilGeo = new THREE.PlaneGeometry(w, d);
+    ceilGeo.rotateX(Math.PI / 2);
+    const ceiling = new THREE.Mesh(ceilGeo, f2SlabMat);
+    ceiling.position.y = ceilY;
     scene.add(ceiling);
 
-    // 6 Kap Lampu TL Plafon di-merge jadi 1 draw call
+    // 2. TANGGA & PAGAR PENGAMAN LANTAI 2
+    this.buildStaircase(scene, f2Y);
+
+    // 3. LAMPU PLAFON LANTAI 1 & 2 (DI-MERGE + 2 POINTLIGHT)
     this.indoorLampMat = new THREE.MeshBasicMaterial({ color: "#f0f9ff" });
     const lampGeos: THREE.BufferGeometry[] = [];
-    for (const lx of [-5.0, 5.0]) {
-      for (const lz of [-5.5, 0.5, 6.2]) {
-        const g = new THREE.BoxGeometry(1.7, 0.06, 0.18);
-        g.translate(lx, wallHeight - 0.04, lz);
-        lampGeos.push(g);
+    for (const ly of [3.3, ceilY - 0.04]) {
+      for (const lx of [-1.2, 2.0]) {
+        for (const lz of [-4.0, 0.5, 4.5]) {
+          this.pushBox(lampGeos, 1.4, 0.05, 0.16, lx, ly, lz);
+        }
       }
     }
     scene.add(this.mergeGeos(lampGeos, this.indoorLampMat));
 
-    // Cukup 1 PointLight utama di tengah ruangan indoor (hemat beban GPU)
-    this.indoorLight = new THREE.PointLight("#e0f2fe", 22, 30, 1.15);
-    this.indoorLight.position.set(0, 3.05, 0);
-    scene.add(this.indoorLight);
+    this.indoorLight1 = new THREE.PointLight("#e0f2fe", 18, 22, 1.15);
+    this.indoorLight1.position.set(0.4, 3.05, 0);
+    this.indoorLight2 = new THREE.PointLight("#e0f2fe", 18, 22, 1.15);
+    this.indoorLight2.position.set(0.4, f2Y + 2.9, 0);
+    scene.add(this.indoorLight1, this.indoorLight2);
 
-    // 2. DINDING INDOOR + FASAD DEPAN DI-MERGE PER MATERIAL
+    // 4. DINDING INDOOR 2 LANTAI + ETALASE DEPAN
     const wallMat = new THREE.MeshLambertMaterial({ color: "#2b3446" });
     const mullionMat = new THREE.MeshLambertMaterial({ color: "#111827" });
     const glassMat = new THREE.MeshLambertMaterial({
@@ -107,49 +159,46 @@ export class RoomBuilder {
     });
 
     const wallGeos: THREE.BufferGeometry[] = [];
-    const addBox = (
-      list: THREE.BufferGeometry[],
-      w: number,
-      h: number,
-      d: number,
-      x: number,
-      y: number,
-      z: number,
-    ) => {
-      const g = new THREE.BoxGeometry(w, h, d);
-      g.translate(x, y, z);
-      list.push(g);
-    };
+    // Dinding belakang, kiri & kanan penuh dari Y=0 sampai Y=ceilY
+    this.pushBox(wallGeos, w, ceilY, 0.22, 0, ceilY / 2, -halfD);
+    this.pushBox(wallGeos, 0.22, ceilY, d, -halfW, ceilY / 2, 0);
+    this.pushBox(wallGeos, 0.22, ceilY, d, halfW, ceilY / 2, 0);
 
-    // Dinding belakang, kiri, kanan & depan solid
-    addBox(wallGeos, size, wallHeight, 0.22, 0, wallHeight / 2, -half);
-    addBox(wallGeos, 0.22, wallHeight, size, -half, wallHeight / 2, 0);
-    addBox(wallGeos, 0.22, wallHeight, size, half, wallHeight / 2, 0);
-    addBox(wallGeos, 5.2, wallHeight, 0.22, -7.4, wallHeight / 2, half);
-    addBox(wallGeos, 4.95, 0.9, 0.22, -2.325, 0.45, half);
-    addBox(wallGeos, 4.95, 1.05, 0.22, -2.325, 2.875, half);
-    addBox(wallGeos, 1.6, 1.05, 0.22, 0.95, 2.875, half);
-    addBox(wallGeos, 5.65, 0.9, 0.22, 4.575, 0.45, half);
-    addBox(wallGeos, 5.65, 1.05, 0.22, 4.575, 2.875, half);
-    addBox(wallGeos, 2.6, wallHeight, 0.22, 8.7, wallHeight / 2, half);
+    // Fasad Lantai 1 (z = +7.0): Pintu masuk di x: +0.4 .. +2.0 (lebar 1.6m)
+    this.pushBox(wallGeos, 0.5, 3.5, 0.22, -3.75, 1.75, halfD); // Pilar kiri
+    this.pushBox(wallGeos, 3.9, 0.9, 0.22, -1.55, 0.45, halfD); // Tembok bawah jendela kiri
+    this.pushBox(wallGeos, 3.9, 1.15, 0.22, -1.55, 2.925, halfD); // Tembok atas jendela kiri
+    this.pushBox(wallGeos, 1.6, 1.15, 0.22, 1.2, 2.925, halfD); // Tembok atas pintu
+    this.pushBox(wallGeos, 2.0, 0.9, 0.22, 3.0, 0.45, halfD); // Tembok bawah jendela kanan
+    this.pushBox(wallGeos, 2.0, 1.15, 0.22, 3.0, 2.925, halfD); // Tembok atas jendela kanan
+    this.pushBox(wallGeos, 0.3, 3.5, 0.22, 3.85, 1.75, halfD); // Pilar kanan
+
+    // Fasad Lantai 2 (z = +7.0, y: 3.5 .. 6.7): Jendela lebar menghadap jalan
+    this.pushBox(wallGeos, w, 0.85, 0.22, 0, f2Y + 0.425, halfD); // Tembok bawah jendela Lt.2
+    this.pushBox(wallGeos, w, 0.85, 0.22, 0, ceilY - 0.425, halfD); // Tembok atas jendela Lt.2
+    this.pushBox(wallGeos, 0.65, 1.5, 0.22, -3.675, f2Y + 1.6, halfD); // Pilar kiri Lt.2
+    this.pushBox(wallGeos, 0.65, 1.5, 0.22, 3.675, f2Y + 1.6, halfD); // Pilar kanan Lt.2
     scene.add(this.mergeGeos(wallGeos, wallMat));
 
     // Kusen jendela & pintu
     const mullionGeos: THREE.BufferGeometry[] = [];
-    addBox(mullionGeos, 0.08, 1.45, 0.12, -2.325, 1.625, half);
-    addBox(mullionGeos, 0.08, 2.35, 0.24, 0.19, 1.175, half);
-    addBox(mullionGeos, 0.08, 2.35, 0.24, 1.71, 1.175, half);
-    addBox(mullionGeos, 0.08, 1.45, 0.12, 4.575, 1.625, half);
+    this.pushBox(mullionGeos, 0.08, 1.45, 0.12, -1.55, 1.625, halfD);
+    this.pushBox(mullionGeos, 0.08, 2.35, 0.24, 0.42, 1.175, halfD);
+    this.pushBox(mullionGeos, 0.08, 2.35, 0.24, 1.98, 1.175, halfD);
+    this.pushBox(mullionGeos, 0.08, 1.5, 0.12, -1.1, f2Y + 1.6, halfD);
+    this.pushBox(mullionGeos, 0.08, 1.5, 0.12, 1.1, f2Y + 1.6, halfD);
     scene.add(this.mergeGeos(mullionGeos, mullionMat));
 
-    // Kaca etalase & daun pintu terbuka
+    // Kaca etalase Lt.1 & Lt.2
     const glassGeos: THREE.BufferGeometry[] = [];
-    addBox(glassGeos, 4.9, 1.45, 0.04, -2.325, 1.625, half);
-    addBox(glassGeos, 5.6, 1.45, 0.04, 4.575, 1.625, half);
+    this.pushBox(glassGeos, 3.9, 1.45, 0.04, -1.55, 1.625, halfD);
+    this.pushBox(glassGeos, 1.7, 1.45, 0.04, 2.85, 1.625, halfD);
+    this.pushBox(glassGeos, 6.7, 1.5, 0.04, 0, f2Y + 1.6, halfD);
     scene.add(this.mergeGeos(glassGeos, glassMat));
 
+    // Daun Pintu Terbuka
     const openDoorLeaf = new THREE.Group();
-    openDoorLeaf.position.set(1.67, 0, half - 0.08);
+    openDoorLeaf.position.set(1.94, 0, halfD - 0.08);
     openDoorLeaf.rotation.y = 1.35;
     const doorFrameMesh = new THREE.Mesh(
       new THREE.BoxGeometry(1.42, 2.3, 0.06),
@@ -164,9 +213,9 @@ export class RoomBuilder {
     openDoorLeaf.add(doorFrameMesh, doorGlassPane);
     scene.add(openDoorLeaf);
 
-    // 3. PAPAN GANTUNGAN OPEN / CLOSED
+    // 5. PAPAN GANTUNGAN OPEN / CLOSED
     this.doorSignGroup = new THREE.Group();
-    this.doorSignGroup.position.set(-0.42, 1.52, half);
+    this.doorSignGroup.position.set(-0.15, 1.52, halfD);
 
     const peg = new THREE.Mesh(
       new THREE.CylinderGeometry(0.015, 0.015, 0.28, 8),
@@ -232,14 +281,14 @@ export class RoomBuilder {
     this.doorSignGroup.add(this.doorSignPivot);
     scene.add(this.doorSignGroup);
 
-    // 4. EKSTERIOR RUKO, SIDEWALK & PROPERTI (DI-MERGE AGAR DRAW CALLS MINIM)
-    this.buildRukoExterior(scene, wallHeight, half);
+    // 6. EKSTERIOR BLOK RUKO 2 LANTAI (6m + 8m + 6m) & JALAN RAYA
+    this.buildRukoExterior(scene, ceilY, f2Y, halfW, halfD);
 
-    // 5. DEKORASI INTERIOR & MEJA OP
-    this.buildInteriorProps(scene, wallHeight, half);
+    // 7. DEKORASI INTERIOR & MEJA OP
+    this.buildInteriorProps(scene, f2Y, ceilY, halfW, halfD);
     this.buildOpCounter(scene);
 
-    // 6. PREVIEW KOTAK BUILD
+    // 8. PREVIEW KOTAK BUILD
     this.hoverGroup = new THREE.Group();
     this.hoverMat = new THREE.MeshBasicMaterial({
       color: "#22c55e",
@@ -264,6 +313,22 @@ export class RoomBuilder {
     this.setAtmosphere("night");
   }
 
+  private pushBox(
+    list: THREE.BufferGeometry[],
+    w: number,
+    h: number,
+    d: number,
+    x: number,
+    y: number,
+    z: number,
+    rotX = 0,
+  ) {
+    const g = new THREE.BoxGeometry(w, h, d);
+    if (rotX !== 0) g.rotateX(rotX);
+    g.translate(x, y, z);
+    list.push(g);
+  }
+
   private mergeGeos(
     geos: THREE.BufferGeometry[],
     mat: THREE.Material,
@@ -273,37 +338,74 @@ export class RoomBuilder {
     return new THREE.Mesh(merged, mat);
   }
 
-  private addCollider(cx: number, cz: number, width: number, depth: number) {
+  private addCollider(
+    cx: number,
+    cz: number,
+    width: number,
+    depth: number,
+    minY = -0.5,
+    maxY = 8.0,
+  ) {
     this.colliders.push({
       minX: cx - width / 2,
       maxX: cx + width / 2,
       minZ: cz - depth / 2,
       maxZ: cz + depth / 2,
+      minY,
+      maxY,
     });
+  }
+
+  private buildStaircase(scene: THREE.Scene, f2Y: number) {
+    const stepGeos: THREE.BufferGeometry[] = [];
+    const steelGeos: THREE.BufferGeometry[] = [];
+
+    // 14 Anak tangga dari z = -1.0 (y = 0) naik ke z = -5.2 (y = 3.5) di x = -3.225 (lebar 1.55m)
+    const steps = 14;
+    const stepH = f2Y / steps;
+    const stepD = 4.2 / steps;
+    for (let i = 0; i < steps; i++) {
+      const topY = (i + 1) * stepH;
+      const cz = -1.0 - (i + 0.5) * stepD;
+      this.pushBox(stepGeos, 1.5, topY, stepD + 0.02, -3.225, topY / 2, cz);
+    }
+
+    // Bordes atas Lantai 2 (z: -7.0 .. -5.2, y = 3.5)
+    this.pushBox(stepGeos, 1.55, 0.2, 1.82, -3.225, f2Y - 0.1, -6.1);
+
+    // Dinding pembatas tangga di Lantai 1 (x = -2.45, z: -7.0 .. -1.0, y: 0 .. 3.5)
+    this.pushBox(steelGeos, 0.1, f2Y, 6.0, -2.45, f2Y / 2, -4.0);
+    this.addCollider(-2.45, -4.0, 0.16, 6.0, 0, f2Y - 0.1);
+
+    // Pagar railing pengaman di Lantai 2 sekitar lubang tangga (y: 3.5 .. 4.45)
+    // Sisi kanan lubang tangga: x = -2.45, z: -5.2 .. -0.8
+    this.pushBox(steelGeos, 0.08, 0.95, 4.4, -2.45, f2Y + 0.475, -3.0);
+    this.addCollider(-2.45, -3.0, 0.14, 4.4, f2Y, f2Y + 1.5);
+
+    // Sisi depan lubang tangga: z = -0.8, x: -4.0 .. -2.45
+    this.pushBox(steelGeos, 1.55, 0.95, 0.08, -3.225, f2Y + 0.475, -0.8);
+    this.addCollider(-3.225, -0.8, 1.55, 0.14, f2Y, f2Y + 1.5);
+
+    scene.add(
+      this.mergeGeos(
+        stepGeos,
+        new THREE.MeshLambertMaterial({ color: "#475569" }),
+      ),
+      this.mergeGeos(
+        steelGeos,
+        new THREE.MeshLambertMaterial({ color: "#1e293b" }),
+      ),
+    );
   }
 
   private buildRukoExterior(
     scene: THREE.Scene,
-    wallHeight: number,
-    half: number,
+    ceilY: number,
+    f2Y: number,
+    halfW: number,
+    halfD: number,
   ) {
     const extGroup = new THREE.Group();
-
-    const addBox = (
-      list: THREE.BufferGeometry[],
-      w: number,
-      h: number,
-      d: number,
-      x: number,
-      y: number,
-      z: number,
-      rotX = 0,
-    ) => {
-      const g = new THREE.BoxGeometry(w, h, d);
-      if (rotX !== 0) g.rotateX(rotX);
-      g.translate(x, y, z);
-      list.push(g);
-    };
 
     const neighborGeos: THREE.BufferGeometry[] = [];
     const shutterGeos: THREE.BufferGeometry[] = [];
@@ -316,189 +418,202 @@ export class RoomBuilder {
     const dimWinGeos: THREE.BufferGeometry[] = [];
     const lightPoolGeos: THREE.BufferGeometry[] = [];
 
-    // Ruko Tetangga & Pilar
+    const totalBlockH = ceilY + 0.55; // 7.25m
+
+    // Ruko Tetangga Kiri & Kanan (masing-masing lebar 6m x panjang 14m, 2 Lantai)
     for (const side of [-1, 1]) {
-      const centerX = side * 16;
-      addBox(
+      const centerX = side * 7.0; // -7.0 dan +7.0
+      this.pushBox(
         neighborGeos,
-        12,
-        wallHeight + 0.6,
-        20,
+        6.0,
+        totalBlockH,
+        14.0,
         centerX,
-        (wallHeight + 0.6) / 2,
+        totalBlockH / 2,
         0,
       );
-      addBox(shutterGeos, 7.5, 2.5, 0.15, centerX, 1.25, half + 0.02);
+      // Rolling shutter Lantai 1
+      this.pushBox(shutterGeos, 4.4, 2.4, 0.15, centerX, 1.2, halfD + 0.02);
+      // Jendela Lantai 2 ruko tetangga
+      const nWin = new THREE.PlaneGeometry(3.8, 1.35);
+      nWin.translate(centerX, f2Y + 1.6, halfD + 0.05);
+      dimWinGeos.push(nWin);
 
-      const pillarX = side * 10;
-      addBox(
+      // Pilar kanopi batas ruko utama
+      const pillarX = side * halfW; // -4.0 dan +4.0
+      this.pushBox(
         darkMetalGeos,
-        0.4,
-        wallHeight,
-        0.4,
+        0.34,
+        totalBlockH,
+        0.34,
         pillarX,
-        wallHeight / 2,
-        12.2,
+        totalBlockH / 2,
+        9.0,
       );
-      this.addCollider(pillarX, 12.2, 0.4, 0.4);
+      this.addCollider(pillarX, 9.0, 0.34, 0.34);
     }
 
-    // Atap & Kanopi Teras
-    addBox(neighborGeos, 44, 0.65, 20.2, 0, wallHeight + 0.32, 0);
-    addBox(darkMetalGeos, 44, 0.24, 2.5, 0, 3.05, 11.2);
+    // Dak Atap & Kanopi Teras untuk 1 Deret Ruko (lebar 20m: x -10 .. +10)
+    this.pushBox(neighborGeos, 20.4, 0.55, 14.3, 0, ceilY + 0.275, 0.1);
+    this.pushBox(darkMetalGeos, 20.4, 0.22, 2.3, 0, 3.15, 8.15);
+    this.pushBox(darkMetalGeos, 20.4, 0.18, 0.8, 0, ceilY + 0.08, 7.45);
 
-    // Outdoor AC
-    for (const acX of [-7.4, 8.7]) {
-      addBox(shutterGeos, 0.85, 0.55, 0.32, acX, 2.65, half + 0.24);
-      addBox(darkMetalGeos, 0.36, 0.36, 0.04, acX - 0.14, 2.65, half + 0.41);
+    // Unit Outdoor AC
+    for (const acX of [-3.3, 3.3]) {
+      this.pushBox(shutterGeos, 0.8, 0.52, 0.3, acX, 2.75, halfD + 0.22);
+      this.pushBox(
+        darkMetalGeos,
+        0.34,
+        0.34,
+        0.04,
+        acX - 0.14,
+        2.75,
+        halfD + 0.38,
+      );
     }
 
-    // Lampu Teras di Bawah Kanopi (mesh di-merge + 1 PointLight terpusat)
+    // Lampu Teras di Bawah Kanopi
     this.porchLampMat = new THREE.MeshBasicMaterial({ color: "#fef3c7" });
     const porchBulbGeos: THREE.BufferGeometry[] = [];
-    for (const px of [-4.5, 0.95, 6.2]) {
-      addBox(darkMetalGeos, 0.55, 0.05, 0.22, px, 2.91, 11.25);
-      addBox(porchBulbGeos, 0.46, 0.03, 0.14, px, 2.885, 11.25);
+    for (const px of [-2.2, 1.2, 3.2]) {
+      this.pushBox(darkMetalGeos, 0.5, 0.05, 0.2, px, 3.01, 8.2);
+      this.pushBox(porchBulbGeos, 0.42, 0.03, 0.12, px, 2.985, 8.2);
     }
     extGroup.add(this.mergeGeos(porchBulbGeos, this.porchLampMat));
 
-    this.porchLight = new THREE.PointLight("#fde68a", 15, 20, 1.2);
-    this.porchLight.position.set(0.95, 2.75, 11.4);
-    extGroup.add(this.porchLight);
-
-    // Neon Sign TYOS.NET
+    // Neon Sign TYOS.NET di atas kanopi
     this.neonSignMat = new THREE.MeshBasicMaterial({
       map: this.createWarnetBannerTexture(),
     });
-    addBox(darkMetalGeos, 4.6, 0.76, 0.22, 0.5, 3.55, 12.35);
+    this.pushBox(darkMetalGeos, 4.4, 0.72, 0.2, 0, 3.65, 9.15);
     const neonFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.4, 0.62),
+      new THREE.PlaneGeometry(4.2, 0.58),
       this.neonSignMat,
     );
-    neonFace.position.set(0.5, 3.55, 12.465);
+    neonFace.position.set(0, 3.65, 9.26);
     extGroup.add(neonFace);
 
-    // Teras, Sidewalk Bertingkat, Kanstin & Jalan Aspal
+    // Teras, Trotoar, Kanstin & Jalan Aspal (Lebar 24m agar ringkas & enteng)
     const porchTex = this.createTileTexture(
       "#3b4456",
       "#434d61",
       "#272f3d",
-      22,
+      10,
+      1,
     );
     const porch = new THREE.Mesh(
-      new THREE.BoxGeometry(44, 0.04, 2.4),
+      new THREE.BoxGeometry(20.4, 0.04, 2.2),
       new THREE.MeshLambertMaterial({ map: porchTex }),
     );
-    porch.position.set(0, 0.02, 11.2);
+    porch.position.set(0, 0.02, 8.1);
 
     const sidewalkTex = this.createTileTexture(
       "#525c70",
       "#5e6980",
       "#333b4a",
-      26,
+      12,
+      2,
     );
     const sidewalk = new THREE.Mesh(
-      new THREE.BoxGeometry(48, 0.12, 2.8),
+      new THREE.BoxGeometry(24, 0.12, 2.6),
       new THREE.MeshLambertMaterial({ map: sidewalkTex }),
     );
-    sidewalk.position.set(0, 0.06, 13.8);
+    sidewalk.position.set(0, 0.06, 10.5);
 
     const curbTex = this.createCurbTexture();
     const curb = new THREE.Mesh(
-      new THREE.BoxGeometry(48, 0.15, 0.24),
+      new THREE.BoxGeometry(24, 0.15, 0.22),
       new THREE.MeshLambertMaterial({ map: curbTex }),
     );
-    curb.position.set(0, 0.075, 15.16);
+    curb.position.set(0, 0.075, 11.76);
 
     const asphaltTex = this.createAsphaltTexture();
-    const roadGeo = new THREE.PlaneGeometry(54, 6.4);
+    const roadGeo = new THREE.PlaneGeometry(26, 6.0);
     roadGeo.rotateX(-Math.PI / 2);
     const road = new THREE.Mesh(
       roadGeo,
       new THREE.MeshLambertMaterial({ map: asphaltTex }),
     );
-    road.position.set(0, 0.002, 18.4);
+    road.position.set(0, 0.002, 14.8);
 
     const oppCurb = new THREE.Mesh(
-      new THREE.BoxGeometry(54, 0.15, 0.24),
+      new THREE.BoxGeometry(26, 0.15, 0.22),
       new THREE.MeshLambertMaterial({ map: curbTex }),
     );
-    oppCurb.position.set(0, 0.075, 21.64);
+    oppCurb.position.set(0, 0.075, 17.84);
 
     const oppSidewalk = new THREE.Mesh(
-      new THREE.BoxGeometry(54, 0.12, 2.8),
+      new THREE.BoxGeometry(26, 0.12, 2.4),
       new THREE.MeshLambertMaterial({ map: sidewalkTex }),
     );
-    oppSidewalk.position.set(0, 0.06, 23.0);
+    oppSidewalk.position.set(0, 0.06, 19.0);
 
     // Marka Jalan Putus-Putus
-    for (let sx = -22; sx <= 22; sx += 3.4) {
-      const stripe = new THREE.PlaneGeometry(1.65, 0.15);
+    for (let sx = -10; sx <= 10; sx += 3.4) {
+      const stripe = new THREE.PlaneGeometry(1.6, 0.15);
       stripe.rotateX(-Math.PI / 2);
-      stripe.translate(sx, 0.01, 18.4);
+      stripe.translate(sx, 0.01, 14.8);
       yellowGeos.push(stripe);
     }
 
-    // Bangku Trotoar (4 unit di-merge)
-    for (const bx of [-13.5, -5.6, 5.6, 13.5]) {
-      const bz = 14.55;
+    // Bangku Trotoar (2 unit)
+    for (const bx of [-6.8, 6.8]) {
+      const bz = 11.2;
       const by = 0.12;
       for (const dz of [-0.11, 0.11]) {
-        addBox(woodGeos, 1.68, 0.05, 0.18, bx, by + 0.42, bz + dz);
+        this.pushBox(woodGeos, 1.6, 0.05, 0.18, bx, by + 0.42, bz + dz);
       }
       for (const dy of [0.62, 0.78]) {
-        addBox(woodGeos, 1.68, 0.11, 0.045, bx, by + dy, bz - 0.22, -0.14);
+        this.pushBox(woodGeos, 1.6, 0.11, 0.045, bx, by + dy, bz - 0.22, -0.14);
       }
-      for (const lx of [-0.72, 0.72]) {
-        addBox(darkMetalGeos, 0.06, 0.42, 0.06, bx + lx, by + 0.21, bz + 0.18);
-        addBox(darkMetalGeos, 0.06, 0.84, 0.06, bx + lx, by + 0.42, bz - 0.2);
-        addBox(darkMetalGeos, 0.06, 0.05, 0.46, bx + lx, by + 0.39, bz - 0.01);
-        addBox(darkMetalGeos, 0.06, 0.04, 0.42, bx + lx, by + 0.58, bz);
+      for (const lx of [-0.68, 0.68]) {
+        this.pushBox(
+          darkMetalGeos,
+          0.06,
+          0.42,
+          0.06,
+          bx + lx,
+          by + 0.21,
+          bz + 0.18,
+        );
+        this.pushBox(
+          darkMetalGeos,
+          0.06,
+          0.84,
+          0.06,
+          bx + lx,
+          by + 0.42,
+          bz - 0.2,
+        );
       }
-      this.addCollider(bx, bz, 1.72, 0.62);
+      this.addCollider(bx, bz, 1.65, 0.6);
     }
 
-    // Tong Sampah (3 unit di-merge)
-    for (const [tx, ty, tz] of [
-      [2.15, 0.12, 12.62],
-      [-7.6, 0.12, 14.65],
-      [8.4, 0.12, 14.65],
-    ]) {
-      addBox(foliageGeos, 0.42, 0.64, 0.42, tx, ty + 0.32, tz);
-      addBox(yellowGeos, 0.43, 0.06, 0.43, tx, ty + 0.52, tz);
-      addBox(darkMetalGeos, 0.46, 0.14, 0.46, tx, ty + 0.71, tz);
-      this.addCollider(tx, tz, 0.46, 0.46);
-    }
+    // Tong Sampah & Pot Pohon
+    this.pushBox(foliageGeos, 0.42, 0.64, 0.42, 2.4, 0.12 + 0.32, 9.0);
+    this.pushBox(darkMetalGeos, 0.46, 0.14, 0.46, 2.4, 0.12 + 0.71, 9.0);
+    this.addCollider(2.4, 9.0, 0.46, 0.46);
 
-    // Pot Pohon Kota (2 unit di-merge)
-    for (const px of [-9.6, 9.6]) {
+    for (const px of [-4.5, 4.5]) {
       const py = 0.12;
-      const pz = 14.65;
-      addBox(shutterGeos, 0.82, 0.42, 0.82, px, py + 0.21, pz);
-      addBox(woodGeos, 0.14, 0.85, 0.14, px, py + 0.82, pz);
-      addBox(foliageGeos, 0.95, 0.65, 0.95, px, py + 1.45, pz);
-      addBox(foliageGeos, 0.65, 0.45, 0.65, px, py + 1.92, pz);
-      this.addCollider(px, pz, 0.85, 0.85);
+      const pz = 11.3;
+      this.pushBox(shutterGeos, 0.78, 0.4, 0.78, px, py + 0.2, pz);
+      this.pushBox(woodGeos, 0.14, 0.8, 0.14, px, py + 0.8, pz);
+      this.pushBox(foliageGeos, 0.9, 0.6, 0.9, px, py + 1.4, pz);
+      this.addCollider(px, pz, 0.82, 0.82);
     }
 
-    // Bollard Trotoar
-    for (const blx of [-1.1, 2.9]) {
-      addBox(darkMetalGeos, 0.15, 0.72, 0.15, blx, 0.12 + 0.36, 14.95);
-      addBox(yellowGeos, 0.16, 0.12, 0.16, blx, 0.12 + 0.56, 14.95);
-      this.addCollider(blx, 14.95, 0.24, 0.24);
-    }
-
-    // 4 Tiang Lampu Jalan PJU + Fake Light Pool di Aspal (hanya 1 PointLight pusat jalan)
+    // 2 Tiang Lampu Jalan PJU + Fake Light Pool + 1 PointLight Jalan
     this.streetLampBulbMat = new THREE.MeshBasicMaterial({ color: "#fef08a" });
     const streetBulbGeos: THREE.BufferGeometry[] = [];
-    for (const lx of [-14.5, -4.2, 6.2, 15.5]) {
-      addBox(darkMetalGeos, 0.15, 4.4, 0.15, lx, 0.12 + 2.2, 14.95);
-      addBox(darkMetalGeos, 0.08, 0.08, 0.95, lx, 4.45, 15.3);
-      addBox(streetBulbGeos, 0.32, 0.08, 0.46, lx, 4.38, 15.6);
+    for (const lx of [-5.2, 5.2]) {
+      this.pushBox(darkMetalGeos, 0.15, 4.4, 0.15, lx, 0.12 + 2.2, 11.55);
+      this.pushBox(darkMetalGeos, 0.08, 0.08, 0.95, lx, 4.45, 11.9);
+      this.pushBox(streetBulbGeos, 0.32, 0.08, 0.46, lx, 4.38, 12.2);
 
       const pool = new THREE.CircleGeometry(3.4, 16);
       pool.rotateX(-Math.PI / 2);
-      pool.translate(lx, 0.015, 17.2);
+      pool.translate(lx, 0.015, 13.8);
       lightPoolGeos.push(pool);
     }
     extGroup.add(this.mergeGeos(streetBulbGeos, this.streetLampBulbMat));
@@ -506,29 +621,25 @@ export class RoomBuilder {
     this.lightPoolMat = new THREE.MeshBasicMaterial({
       color: "#fde047",
       transparent: true,
-      opacity: 0.11,
+      opacity: 0.12,
       depthWrite: false,
     });
     extGroup.add(this.mergeGeos(lightPoolGeos, this.lightPoolMat));
 
-    this.streetLight = new THREE.PointLight("#fbbf24", 24, 36, 1.15);
-    this.streetLight.position.set(0.5, 4.3, 15.6);
+    this.streetLight = new THREE.PointLight("#fbbf24", 22, 32, 1.15);
+    this.streetLight.position.set(0.4, 4.3, 12.0);
     extGroup.add(this.streetLight);
 
-    // Bangunan Seberang Jalan + Jendela Lampu (di-merge)
-    for (let bx = -20; bx <= 20; bx += 10) {
-      const h = 4.6 + ((Math.abs(bx) * 3) % 3);
-      addBox(farBuildingGeos, 9.2, h, 3.2, bx, 0.12 + h / 2, 25.4);
-
-      for (const wx of [-2.4, 0, 2.4]) {
-        const winGeo = new THREE.PlaneGeometry(1.1, 0.85);
+    // Bangunan Seberang Jalan (3 gedung)
+    for (let bx = -8; bx <= 8; bx += 8) {
+      const h = 5.4 + (Math.abs(bx) % 3);
+      this.pushBox(farBuildingGeos, 7.4, h, 3.0, bx, 0.12 + h / 2, 21.2);
+      for (const wx of [-2.0, 0, 2.0]) {
+        const winGeo = new THREE.PlaneGeometry(1.0, 0.85);
         winGeo.rotateY(Math.PI);
-        winGeo.translate(bx + wx, 2.3, 23.79);
-        if (Math.abs(bx + wx) % 2 === 0) {
-          litWinGeos.push(winGeo);
-        } else {
-          dimWinGeos.push(winGeo);
-        }
+        winGeo.translate(bx + wx, 2.5, 19.69);
+        if (Math.abs(bx + wx) % 2 === 0) litWinGeos.push(winGeo);
+        else dimWinGeos.push(winGeo);
       }
     }
 
@@ -582,78 +693,70 @@ export class RoomBuilder {
 
   private buildInteriorProps(
     scene: THREE.Scene,
-    wallHeight: number,
-    half: number,
+    f2Y: number,
+    ceilY: number,
+    halfW: number,
+    halfD: number,
   ) {
     const props = new THREE.Group();
 
+    // Papan Tarif di Dinding Belakang Lantai 1 (x = 0.8 agar tidak ketutup tangga)
     const tariffTex = this.createTariffPosterTexture();
     const tariffFrame = new THREE.Mesh(
-      new THREE.BoxGeometry(2.4, 1.35, 0.04),
+      new THREE.BoxGeometry(2.2, 1.25, 0.04),
       new THREE.MeshLambertMaterial({ color: "#09090b" }),
     );
-    tariffFrame.position.set(0, 1.85, -half + 0.13);
+    tariffFrame.position.set(0.8, 1.85, -halfD + 0.13);
 
     const tariffFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.26, 1.22),
+      new THREE.PlaneGeometry(2.08, 1.14),
       new THREE.MeshBasicMaterial({ map: tariffTex }),
     );
-    tariffFace.position.set(0, 1.85, -half + 0.155);
+    tariffFace.position.set(0.8, 1.85, -halfD + 0.155);
     props.add(tariffFrame, tariffFace);
 
-    const clockBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.24, 0.05, 16),
-      new THREE.MeshLambertMaterial({ color: "#18181b" }),
-    );
-    clockBody.rotation.x = Math.PI / 2;
-    clockBody.position.set(0, wallHeight - 0.55, -half + 0.14);
+    // Jam Dinding Lantai 1 & Lantai 2
+    for (const cy of [2.9, ceilY - 0.45]) {
+      const clockBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.22, 0.05, 16),
+        new THREE.MeshLambertMaterial({ color: "#18181b" }),
+      );
+      clockBody.rotation.x = Math.PI / 2;
+      clockBody.position.set(0.8, cy, -halfD + 0.14);
 
-    const clockDial = new THREE.Mesh(
-      new THREE.CircleGeometry(0.2, 16),
-      new THREE.MeshBasicMaterial({ color: "#f8fafc" }),
-    );
-    clockDial.position.set(0, wallHeight - 0.55, -half + 0.168);
+      const clockDial = new THREE.Mesh(
+        new THREE.CircleGeometry(0.18, 16),
+        new THREE.MeshBasicMaterial({ color: "#f8fafc" }),
+      );
+      clockDial.position.set(0.8, cy, -halfD + 0.168);
+      props.add(clockBody, clockDial);
+    }
 
-    const hourHand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.02, 0.1, 0.01),
-      new THREE.MeshBasicMaterial({ color: "#0f172a" }),
-    );
-    hourHand.position.set(-0.02, wallHeight - 0.52, -half + 0.175);
-    hourHand.rotation.z = 0.7;
-
-    const minHand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.015, 0.14, 0.01),
-      new THREE.MeshBasicMaterial({ color: "#dc2626" }),
-    );
-    minHand.position.set(0.03, wallHeight - 0.51, -half + 0.178);
-    minHand.rotation.z = -0.5;
-    props.add(clockBody, clockDial, hourHand, minHand);
-
+    // Poster Game Retro di Dinding Kanan Lantai 1 & Kiri/Kanan Lantai 2
     const posterThemes: Array<{ title: string; bg: string; accent: string }> = [
       { title: "CS 1.6 TOURNEY", bg: "#1e1b4b", accent: "#f59e0b" },
       { title: "NFSMW NIGHT", bg: "#0f172a", accent: "#38bdf8" },
-      { title: "DOTA ALLSTARS", bg: "#271313", accent: "#ef4444" },
     ];
 
     posterThemes.forEach((p, idx) => {
       const tex = this.createGamePosterTexture(p.title, p.bg, p.accent);
-      const zPos = -5.5 + idx * 5.0;
+      const zPos = -3.0 + idx * 4.5;
 
-      const leftPoster = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.95, 1.35),
+      const rightPoster1 = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.9, 1.3),
         new THREE.MeshBasicMaterial({ map: tex }),
       );
-      leftPoster.position.set(-half + 0.125, 1.85, zPos);
-      leftPoster.rotation.y = Math.PI / 2;
+      rightPoster1.position.set(halfW - 0.125, 1.85, zPos);
+      rightPoster1.rotation.y = -Math.PI / 2;
 
-      const rightPoster = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.95, 1.35),
+      const rightPoster2 = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.9, 1.3),
         new THREE.MeshBasicMaterial({ map: tex }),
       );
-      rightPoster.position.set(half - 0.125, 1.85, zPos);
-      rightPoster.rotation.y = -Math.PI / 2;
+      rightPoster2.position.set(halfW - 0.125, f2Y + 1.8, zPos);
+      rightPoster2.rotation.y = -Math.PI / 2;
 
-      props.add(leftPoster, rightPoster);
+      props.add(rightPoster1, rightPoster2);
     });
 
     scene.add(props);
@@ -742,7 +845,8 @@ export class RoomBuilder {
     c1: string,
     c2: string,
     grout: string,
-    repeat: number,
+    repX: number,
+    repY: number,
   ): THREE.CanvasTexture {
     const canvas = document.createElement("canvas");
     canvas.width = 64;
@@ -763,7 +867,7 @@ export class RoomBuilder {
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(repeat, repeat);
+    tex.repeat.set(repX, repY);
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.NearestFilter;
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -784,7 +888,7 @@ export class RoomBuilder {
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(24, 1);
+    tex.repeat.set(14, 1);
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.NearestFilter;
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -816,7 +920,7 @@ export class RoomBuilder {
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(24, 4);
+    tex.repeat.set(14, 4);
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.NearestFilter;
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -824,102 +928,99 @@ export class RoomBuilder {
   }
 
   private buildOpCounter(scene: THREE.Scene) {
+    // Meja OP Bentuk L di depan-kiri Lantai 1 (x: -3.70..-1.50, z: 4.85..6.65)
     this.opCounterGroup = new THREE.Group();
     const darkWood = new THREE.MeshLambertMaterial({ color: "#3b332e" });
     const topSurface = new THREE.MeshLambertMaterial({ color: "#6b645c" });
     const matteBlack = new THREE.MeshLambertMaterial({ color: "#18181b" });
 
     const mainBody = new THREE.Mesh(
-      new THREE.BoxGeometry(2.24, 0.92, 0.66),
+      new THREE.BoxGeometry(2.2, 0.92, 0.66),
       darkWood,
     );
-    mainBody.position.set(-2.55, 0.46, 8.46);
+    mainBody.position.set(-2.6, 0.46, 6.3);
     const mainTop = new THREE.Mesh(
-      new THREE.BoxGeometry(2.3, 0.06, 0.72),
+      new THREE.BoxGeometry(2.26, 0.06, 0.72),
       topSurface,
     );
-    mainTop.position.set(-2.55, 0.95, 8.46);
+    mainTop.position.set(-2.6, 0.95, 6.3);
 
     const armBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.66, 0.92, 1.07),
+      new THREE.BoxGeometry(0.66, 0.92, 1.1),
       darkWood,
     );
-    armBody.position.set(-1.76, 0.46, 9.355);
+    armBody.position.set(-1.83, 0.46, 5.4);
     const armTop = new THREE.Mesh(
-      new THREE.BoxGeometry(0.72, 0.06, 1.1),
+      new THREE.BoxGeometry(0.72, 0.06, 1.14),
       topSurface,
     );
-    armTop.position.set(-1.76, 0.95, 9.37);
+    armTop.position.set(-1.83, 0.95, 5.4);
 
     const opTower = new THREE.Mesh(
       new THREE.BoxGeometry(0.26, 0.5, 0.48),
       matteBlack,
     );
-    opTower.position.set(-3.38, 1.23, 8.46);
+    opTower.position.set(-3.38, 1.23, 6.3);
     const opLed = new THREE.Mesh(
       new THREE.BoxGeometry(0.03, 0.14, 0.02),
       new THREE.MeshBasicMaterial({ color: "#f59e0b" }),
     );
-    opLed.position.set(-3.31, 1.36, 8.705);
+    opLed.position.set(-3.31, 1.36, 6.055);
 
     const opStand = new THREE.Mesh(
       new THREE.BoxGeometry(0.14, 0.12, 0.12),
       matteBlack,
     );
-    opStand.position.set(-2.65, 1.04, 8.28);
+    opStand.position.set(-2.6, 1.04, 6.46);
     const opMonitor = new THREE.Mesh(
       new THREE.BoxGeometry(0.72, 0.44, 0.05),
       matteBlack,
     );
-    opMonitor.position.set(-2.65, 1.28, 8.32);
+    opMonitor.position.set(-2.6, 1.28, 6.42);
     const opScreen = new THREE.Mesh(
       new THREE.PlaneGeometry(0.66, 0.38),
       new THREE.MeshBasicMaterial({ map: this.createOpPreviewTexture() }),
     );
-    opScreen.position.set(-2.65, 1.28, 8.348);
+    opScreen.position.set(-2.6, 1.28, 6.392);
+    opScreen.rotation.y = Math.PI;
 
     const opKeyboard = new THREE.Mesh(
       new THREE.BoxGeometry(0.44, 0.025, 0.16),
       new THREE.MeshLambertMaterial({ color: "#e4e4e7" }),
     );
-    opKeyboard.position.set(-2.65, 0.992, 8.62);
+    opKeyboard.position.set(-2.6, 0.992, 6.12);
     const opMousepad = new THREE.Mesh(
       new THREE.BoxGeometry(0.24, 0.01, 0.2),
       matteBlack,
     );
-    opMousepad.position.set(-2.22, 0.985, 8.62);
+    opMousepad.position.set(-3.02, 0.985, 6.12);
     const opMouse = new THREE.Mesh(
       new THREE.BoxGeometry(0.07, 0.025, 0.11),
       new THREE.MeshLambertMaterial({ color: "#f59e0b" }),
     );
-    opMouse.position.set(-2.22, 0.998, 8.62);
+    opMouse.position.set(-3.02, 0.998, 6.12);
 
     const opChairSeat = new THREE.Mesh(
       new THREE.BoxGeometry(0.52, 0.1, 0.5),
       new THREE.MeshLambertMaterial({ color: "#273549" }),
     );
-    opChairSeat.position.set(-2.72, 0.52, 9.36);
+    opChairSeat.position.set(-2.72, 0.52, 5.45);
     const opChairBack = new THREE.Mesh(
       new THREE.BoxGeometry(0.5, 0.56, 0.1),
       new THREE.MeshLambertMaterial({ color: "#273549" }),
     );
-    opChairBack.position.set(-2.72, 0.82, 9.56);
+    opChairBack.position.set(-2.72, 0.82, 5.25);
     const opChairBase = new THREE.Mesh(
       new THREE.BoxGeometry(0.14, 0.48, 0.14),
       matteBlack,
     );
-    opChairBase.position.set(-2.72, 0.24, 9.36);
+    opChairBase.position.set(-2.72, 0.24, 5.45);
 
     const cashRegister = new THREE.Mesh(
       new THREE.BoxGeometry(0.36, 0.14, 0.34),
       matteBlack,
     );
-    cashRegister.position.set(-1.76, 1.05, 9.48);
-    const cashTray = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.03, 0.36),
-      new THREE.MeshLambertMaterial({ color: "#3f3f46" }),
-    );
-    cashTray.position.set(-1.68, 0.995, 9.05);
+    cashRegister.position.set(-1.83, 1.05, 5.25);
 
     this.opCounterGroup.add(
       mainBody,
@@ -938,16 +1039,15 @@ export class RoomBuilder {
       opChairBack,
       opChairBase,
       cashRegister,
-      cashTray,
     );
     scene.add(this.opCounterGroup);
   }
 
   public setAtmosphere(mode: AtmosphereMode) {
     const isNight = mode === "night" || mode === "dusk";
-    if (this.streetLight) this.streetLight.intensity = isNight ? 24 : 0.4;
-    if (this.porchLight) this.porchLight.intensity = isNight ? 15 : 0.5;
-    if (this.indoorLight) this.indoorLight.intensity = isNight ? 22 : 10;
+    if (this.streetLight) this.streetLight.intensity = isNight ? 22 : 0.4;
+    if (this.indoorLight1) this.indoorLight1.intensity = isNight ? 18 : 9;
+    if (this.indoorLight2) this.indoorLight2.intensity = isNight ? 18 : 9;
 
     if (this.streetLampBulbMat) {
       this.streetLampBulbMat.color.set(isNight ? "#fef08a" : "#cbd5e1");
@@ -959,7 +1059,7 @@ export class RoomBuilder {
       this.indoorLampMat.color.set(isNight ? "#f0f9ff" : "#e2e8f0");
     }
     if (this.lightPoolMat) {
-      this.lightPoolMat.opacity = isNight ? 0.11 : 0.0;
+      this.lightPoolMat.opacity = isNight ? 0.12 : 0.0;
     }
     if (this.neonSignMat) {
       this.neonSignMat.color.set(isNight ? "#ffffff" : "#cbd5e1");
@@ -977,7 +1077,7 @@ export class RoomBuilder {
     ctx.lineWidth = 4;
     ctx.strokeRect(3, 3, 250, 42);
     ctx.fillStyle = "#fbbf24";
-    ctx.font = "bold 24px monospace";
+    ctx.font = "bold 22px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("TYOS.NET — 24 JAM", 128, 25);
@@ -1078,9 +1178,15 @@ export class RoomBuilder {
     }
   }
 
-  public updateHover(x: number, z: number, canPlace: boolean, rot: number) {
+  public updateHover(
+    floor: number,
+    x: number,
+    z: number,
+    canPlace: boolean,
+    rot: number,
+  ) {
     this.hoverGroup.visible = true;
-    this.hoverGroup.position.set(x, 0.03, z);
+    this.hoverGroup.position.set(x, floor * 3.5 + 0.03, z);
     this.hoverGroup.rotation.y = rot * (Math.PI / 2);
     this.hoverMat.color.set(canPlace ? "#22c55e" : "#ef4444");
     this.arrowMat.color.set(canPlace ? "#fbbf24" : "#fca5a5");
