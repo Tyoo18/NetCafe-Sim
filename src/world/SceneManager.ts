@@ -49,34 +49,32 @@ export class SceneManager {
   ) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color("#0f172a");
-    this.fog = new THREE.FogExp2("#0f172a", 0.014);
+    this.fog = new THREE.FogExp2("#0f172a", 0.013);
     this.scene.fog = this.fog;
 
     this.camera = new THREE.PerspectiveCamera(
       70,
       window.innerWidth / window.innerHeight,
       0.1,
-      80,
+      75,
     );
     this.camera.position.set(0.95, this.playerHeight, 6.2);
-    this.scene.add(this.camera); // <-- WAJIB ditambah supaya handRoot ke-render
+    // Wajib masuk scene agar viewmodel tangan di HandAndBoxRenderer ter-render
+    this.scene.add(this.camera);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
       alpha: false,
-      preserveDrawingBuffer: true,
       powerPreference: "high-performance",
     });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.setPixelRatio(1);
 
-    this.hemiLight = new THREE.HemisphereLight("#93c5fd", "#334155", 1.45);
+    this.hemiLight = new THREE.HemisphereLight("#93c5fd", "#334155", 1.65);
     this.scene.add(this.hemiLight);
 
-    this.dirLight = new THREE.DirectionalLight("#dbeafe", 1.35);
+    this.dirLight = new THREE.DirectionalLight("#dbeafe", 1.45);
     this.dirLight.position.set(-14, 24, 18);
     this.scene.add(this.dirLight);
 
@@ -116,30 +114,30 @@ export class SceneManager {
     if (mode === "night") {
       this.scene.background = new THREE.Color("#0f172a");
       this.fog.color.set("#0f172a");
-      this.fog.density = 0.014;
+      this.fog.density = 0.013;
       this.hemiLight.color.set("#93c5fd");
       this.hemiLight.groundColor.set("#334155");
-      this.hemiLight.intensity = 1.45;
+      this.hemiLight.intensity = 1.65;
       this.dirLight.color.set("#dbeafe");
-      this.dirLight.intensity = 1.35;
+      this.dirLight.intensity = 1.45;
     } else if (mode === "dusk") {
       this.scene.background = new THREE.Color("#2d1b2e");
       this.fog.color.set("#2d1b2e");
-      this.fog.density = 0.013;
+      this.fog.density = 0.012;
       this.hemiLight.color.set("#fdba74");
       this.hemiLight.groundColor.set("#334155");
-      this.hemiLight.intensity = 1.35;
+      this.hemiLight.intensity = 1.5;
       this.dirLight.color.set("#fb923c");
-      this.dirLight.intensity = 1.45;
+      this.dirLight.intensity = 1.5;
     } else {
       this.scene.background = new THREE.Color("#7dd3fc");
       this.fog.color.set("#bae6fd");
       this.fog.density = 0.008;
       this.hemiLight.color.set("#f0f9ff");
       this.hemiLight.groundColor.set("#475569");
-      this.hemiLight.intensity = 1.55;
+      this.hemiLight.intensity = 1.7;
       this.dirLight.color.set("#fef9c3");
-      this.dirLight.intensity = 1.85;
+      this.dirLight.intensity = 1.9;
     }
   }
 
@@ -203,7 +201,6 @@ export class SceneManager {
   ): boolean {
     const r = this.playerRadius;
 
-    // 1. Batas Dunia Indoor & Eksterior Deretan Ruko
     if (z < -10 + r || z > 21.4 - r) return true;
 
     if (z < 10.0) {
@@ -212,14 +209,12 @@ export class SceneManager {
       if (x < -18.5 + r || x > 18.5 - r) return true;
     }
 
-    // 2. Dinding Depan Warnet (z = 10) dengan lubang pintu terbuka di x: 0.15 .. 1.75
     if (z > 9.89 - r && z < 10.11 + r) {
       if (x < 0.15 + r || x > 1.75 - r) {
         return true;
       }
     }
 
-    // 3. Properti Outdoor (Bangku, Tong Sampah, Pot Tanaman, Bollard, Pilar Ruko)
     for (const box of extraColliders) {
       if (
         x > box.minX - r &&
@@ -231,7 +226,6 @@ export class SceneManager {
       }
     }
 
-    // 4. Tabrakan Meja OP Bentuk L Booth
     if (x > -3.72 - r && x < -1.38 + r && z > 8.08 - r && z < 8.84 + r) {
       return true;
     }
@@ -239,7 +233,6 @@ export class SceneManager {
       return true;
     }
 
-    // 5. Tabrakan meja-meja PC pelanggan di dalam warnet
     if (z < 10.2) {
       const { gx, gz } = state.worldToGrid(x, z);
       for (let dz = -1; dz <= 1; dz++) {
@@ -309,7 +302,6 @@ export class SceneManager {
       return;
     }
 
-    // Penyesuaian ketinggian mata player secara halus saat naik/turun trotoar
     if (!this.isComputerMode) {
       const targetEyeY =
         getGroundHeight(this.camera.position.z) + this.playerHeight;

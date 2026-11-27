@@ -19,6 +19,9 @@ import { DebugPanel } from "./debug/DebugPanel";
 const canvas = document.getElementById("game-canvas") as HTMLCanvasElement;
 const pauseOverlay = document.getElementById("pause-overlay")!;
 const resumeBtn = document.getElementById("resume-btn")!;
+const pauseSaveBtn = document.getElementById("pause-save-btn")!;
+const pauseNewBtn = document.getElementById("pause-new-btn")!;
+const pauseFeedbackEl = document.getElementById("pause-feedback")!;
 const crosshair = document.getElementById("crosshair")!;
 const actionPrompt = document.getElementById("action-prompt")!;
 const paymentToastsEl = document.getElementById("payment-toasts")!;
@@ -64,6 +67,33 @@ const pcRenderer = new PCBatchRenderer(sceneMgr.scene);
 const handBoxRenderer = new HandAndBoxRenderer(sceneMgr.scene, sceneMgr.camera);
 const npcRenderer = new NPCRenderer(sceneMgr.scene);
 const debug = new DebugPanel(state, npcMgr);
+
+let confirmResetArmed = false;
+let confirmResetTimer: number | undefined;
+
+pauseSaveBtn.addEventListener("click", () => {
+  state.saveToStorage();
+  pauseFeedbackEl.style.color = "#4ade80";
+  pauseFeedbackEl.textContent = "Progres game berhasil disimpan!";
+});
+
+pauseNewBtn.addEventListener("click", () => {
+  if (!confirmResetArmed) {
+    confirmResetArmed = true;
+    pauseFeedbackEl.style.color = "#fbbf24";
+    pauseFeedbackEl.textContent =
+      "Klik NEW GAME sekali lagi dalam 4 detik untuk reset dari nol!";
+    window.clearTimeout(confirmResetTimer);
+    confirmResetTimer = window.setTimeout(() => {
+      confirmResetArmed = false;
+      pauseFeedbackEl.textContent = "";
+    }, 4000);
+    return;
+  }
+
+  state.resetAllData();
+  window.location.reload();
+});
 
 const itemKeys = Object.keys(ITEM_CATALOG) as ComponentType[];
 const maxStations = state.getMaxStations();

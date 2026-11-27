@@ -16,8 +16,15 @@
     <div id="pause-overlay">
       <div class="pause-panel">
         <div class="pause-title">PAUSED</div>
-        <p class="pause-sub">Klik tombol di tengah untuk masuk mode FPV</p>
-        <button id="resume-btn" class="primary-btn">MASUK KE WARNET</button>
+        <p class="pause-sub">Klik tombol di bawah untuk masuk mode FPV</p>
+        <button id="resume-btn" class="primary-btn">MASUK / LANJUTKAN</button>
+        <div class="pause-actions">
+          <button id="pause-save-btn" class="secondary-btn">SAVE GAME</button>
+          <button id="pause-new-btn" class="danger-btn">
+            NEW GAME (RESET)
+          </button>
+        </div>
+        <div id="pause-feedback" class="pause-feedback"></div>
         <div class="shortcut-list">
           <span><b>WASD</b> Jalan</span>
           <span><b>Shift</b> Lari</span>

@@ -116,6 +116,7 @@ export class GameState {
   public carriedLargeItem: ComponentType | null = null;
   public inventory: ComponentType[] = [];
   public activeSlot: number | null = 0;
+  public isResetting = false;
 
   private listeners: Array<() => void> = [];
 
@@ -560,6 +561,7 @@ export class GameState {
   }
 
   public saveToStorage() {
+    if (this.isResetting) return;
     const payload = {
       money: this.money,
       isShopOpen: this.isShopOpen,
@@ -573,6 +575,11 @@ export class GameState {
       activeSlot: this.activeSlot,
     };
     localStorage.setItem(this.saveKey, JSON.stringify(payload));
+  }
+
+  public resetAllData() {
+    this.isResetting = true;
+    localStorage.removeItem(this.saveKey);
   }
 
   public loadFromStorage() {
