@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Warnet Sim 3D</title>
+  </head>
+  <body>
+    <div id="crosshair"></div>
+    <div id="action-prompt" class="hidden"></div>
+
+    <!-- Floating Payment Notifications -->
+    <div id="payment-toasts"></div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay">
+      <div class="pause-panel">
+        <div class="pause-title">PAUSED</div>
+        <p class="pause-sub">Klik tombol di tengah untuk masuk mode FPV</p>
+        <button id="resume-btn" class="primary-btn">MASUK KE WARNET</button>
+        <div class="shortcut-list">
+          <span><b>WASD</b> Jalan</span>
+          <span><b>Shift</b> Lari</span>
+          <span><b>E / Klik</b> Buka PC OP / Ambil</span>
+          <span><b>R</b> Putar Arah Setup</span>
+          <span><b>G</b> Drop Barang ke Lantai</span>
+          <span><b>F</b> Lepas Item dari Meja</span>
+          <span><b>C</b> Free Cursor</span>
+          <span><b>1-4</b> Slot Tas (Item Kecil)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- WarnetOS Desktop Environment (OP Monitor) -->
+    <div id="op-desktop" class="hidden">
+      <div class="os-monitor-bezel">
+        <div class="os-screen" id="os-screen">
+          <!-- Desktop Area + Icons -->
+          <div class="os-desktop-area" id="os-desktop-area">
+            <div class="os-desktop-icons">
+              <button class="os-shortcut" data-open-win="win-manager">
+                <div class="sc-icon amber">OP</div>
+                <span>Warnet Manager</span>
+              </button>
+              <button class="os-shortcut" data-open-win="win-shop">
+                <div class="sc-icon blue">SH</div>
+                <span>Toko Komponen</span>
+              </button>
+              <button class="os-shortcut" data-open-win="win-finance">
+                <div class="sc-icon green">RP</div>
+                <span>Catatan Kas</span>
+              </button>
+              <button class="os-shortcut" data-open-win="win-help">
+                <div class="sc-icon slate">SYS</div>
+                <span>Info Sistem</span>
+              </button>
+            </div>
+
+            <!-- Window 1: Warnet Manager -->
+            <div
+              class="os-win"
+              id="win-manager"
+              style="left: 118px; top: 22px; width: 640px; height: 420px"
+            >
+              <div class="os-win-header" data-drag-win="win-manager">
+                <div class="win-title-left">
+                  <span class="win-dot amber"></span>
+                  <span>Warnet Manager — Billing & Unit Control</span>
+                </div>
+                <div class="win-controls">
+                  <button
+                    class="win-ctrl-btn"
+                    data-min-win="win-manager"
+                    title="Minimize"
+                  >
+                    _
+                  </button>
+                  <button
+                    class="win-ctrl-btn"
+                    data-max-win="win-manager"
+                    title="Maximize"
+                  >
+                    □
+                  </button>
+                  <button
+                    class="win-ctrl-btn close"
+                    data-close-win="win-manager"
+                    title="Close"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+              <div class="os-win-body">
+                <div class="mgr-top">
+                  <div>
+                    <div class="mgr-label">KONTROL OPERASIONAL WARNET</div>
+                    <div class="mgr-desc" id="mgr-status-desc">
+                      Warnet tutup — pelanggan tidak bisa masuk
+                    </div>
+                  </div>
+                  <button id="mgr-toggle-shop" class="mgr-power-btn">
+                    BUKA WARNET
+                  </button>
+                </div>
+
+                <div class="mgr-stats">
+                  <div class="mgr-stat-card">
+                    <span>Unit Siap (WORK)</span>
+                    <strong id="mgr-work-count">0 / 94</strong>
+                  </div>
+                  <div class="mgr-stat-card">
+                    <span>Sedang Main</span>
+                    <strong id="mgr-active-count">0</strong>
+                  </div>
+                  <div class="mgr-stat-card">
+                    <span>Pelanggan Selesai</span>
+                    <strong id="mgr-served-count">0</strong>
+                  </div>
+                </div>
+
+                <div class="mgr-section-title">
+                  MONITORING BILIK PC REAL-TIME
+                </div>
+                <div id="mgr-station-list" class="mgr-list"></div>
+              </div>
+            </div>
+
+            <!-- Window 2: Toko Komponen -->
+            <div
+              class="os-win hidden"
+              id="win-shop"
+              style="left: 155px; top: 44px; width: 650px; height: 430px"
+            >
+              <div class="os-win-header" data-drag-win="win-shop">
+                <div class="win-title-left">
+                  <span class="win-dot blue"></span>
+                  <span>Toko Komponen Hardware — Pengiriman Instan</span>
+                </div>
+                <div class="win-controls">
+                  <button class="win-ctrl-btn" data-min-win="win-shop">
+                    _
+                  </button>
+                  <button class="win-ctrl-btn" data-max-win="win-shop">
+                    □
+                  </button>
+                  <button class="win-ctrl-btn close" data-close-win="win-shop">
+                    ×
+                  </button>
+                </div>
+              </div>
+              <div class="os-win-body">
+                <div class="shop-topbar">
+                  <span
+                    >Paket dikirim dalam kardus ke area drop dekat pintu
+                    masuk.</span
+                  >
+                  <span class="shop-saldo-pill"
+                    >Saldo: <strong id="os-shop-money">$1,500</strong></span
+                  >
+                </div>
+                <div id="catalog-grid"></div>
+              </div>
+            </div>
+
+            <!-- Window 3: Catatan Kas -->
+            <div
+              class="os-win hidden"
+              id="win-finance"
+              style="left: 190px; top: 68px; width: 540px; height: 380px"
+            >
+              <div class="os-win-header" data-drag-win="win-finance">
+                <div class="win-title-left">
+                  <span class="win-dot green"></span>
+                  <span>Catatan Kas & Riwayat Transaksi</span>
+                </div>
+                <div class="win-controls">
+                  <button class="win-ctrl-btn" data-min-win="win-finance">
+                    _
+                  </button>
+                  <button class="win-ctrl-btn" data-max-win="win-finance">
+                    □
+                  </button>
+                  <button
+                    class="win-ctrl-btn close"
+                    data-close-win="win-finance"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+              <div class="os-win-body">
+                <div class="mgr-stats" style="grid-template-columns: 1fr 1fr">
+                  <div class="mgr-stat-card">
+                    <span>Saldo Kas Saat Ini</span>
+                    <strong id="fin-balance" style="color: #4ade80"
+                      >$1,500</strong
+                    >
+                  </div>
+                  <div class="mgr-stat-card">
+                    <span>Total Transaksi Tercatat</span>
+                    <strong id="fin-tx-count">0</strong>
+                  </div>
+                </div>
+                <div class="mgr-section-title">
+                  LOG PEMASUKAN & PENGELUARAN TERBARU
+                </div>
+                <div id="fin-tx-list" class="mgr-list"></div>
+              </div>
+            </div>
+
+            <!-- Window 4: Info Sistem -->
+            <div
+              class="os-win hidden"
+              id="win-help"
+              style="left: 225px; top: 90px; width: 480px; height: 340px"
+            >
+              <div class="os-win-header" data-drag-win="win-help">
+                <div class="win-title-left">
+                  <span class="win-dot slate"></span>
+                  <span>WarnetOS v1.2 — Spesifikasi & Panduan</span>
+                </div>
+                <div class="win-controls">
+                  <button class="win-ctrl-btn" data-min-win="win-help">
+                    _
+                  </button>
+                  <button class="win-ctrl-btn" data-max-win="win-help">
+                    □
+                  </button>
+                  <button class="win-ctrl-btn close" data-close-win="win-help">
+                    ×
+                  </button>
+                </div>
+              </div>
+              <div class="os-win-body" style="line-height: 1.6; color: #d6d3d1">
+                <div class="mgr-stat-card" style="margin-bottom: 10px">
+                  <span>STATUS BUILD</span>
+                  <strong style="font-size: 13px"
+                    >Fase 1 — Core Loop & OP Desktop</strong
+                  >
+                </div>
+                <p style="margin-bottom: 8px">
+                  • <b>6 Komponen Wajib PC:</b> Meja, Kursi, PC Unit, Monitor,
+                  Keyboard, Mouse.
+                </p>
+                <p style="margin-bottom: 8px">
+                  • <b>Bonus Tarif Sesi:</b> Tambah Headset (+$5) dan Kipas Meja
+                  (+$5).
+                </p>
+                <p style="margin-bottom: 8px">
+                  • <b>Layar Aktif Otomatis:</b> Monitor pelanggan baru menyala
+                  setelah pelanggan duduk di kursi.
+                </p>
+                <p>
+                  • <b>Tombol Cepat:</b> <kbd>R</kbd> Putar Setup,
+                  <kbd>F</kbd> Lepas Item, <kbd>G</kbd> Drop Barang,
+                  <kbd>ESC</kbd> Bangun dari Meja OP.
+                </p>
+              </div>
+            </div>
+
+            <!-- Start Menu Popup -->
+            <div id="os-start-menu" class="os-start-menu hidden">
+              <div class="sm-header">
+                <div class="sm-avatar">OP</div>
+                <div>
+                  <div class="sm-user">Operator Warnet</div>
+                  <div class="sm-sub">WarnetOS Workstation</div>
+                </div>
+              </div>
+              <div class="sm-items">
+                <button class="sm-item" data-open-win="win-manager">
+                  Warnet Manager (Billing)
+                </button>
+                <button class="sm-item" data-open-win="win-shop">
+                  Toko Komponen Hardware
+                </button>
+                <button class="sm-item" data-open-win="win-finance">
+                  Catatan Kas & Transaksi
+                </button>
+                <button class="sm-item" data-open-win="win-help">
+                  Info Sistem & Panduan
+                </button>
+              </div>
+              <div class="sm-footer">
+                <button id="sm-exit-pc" class="sm-power">
+                  ⏻ Bangun dari Meja OP [ESC]
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- OS Taskbar -->
+          <div class="os-taskbar">
+            <button id="os-start-btn" class="os-start-btn">⊞ Start</button>
+            <div class="os-task-divider"></div>
+            <div id="os-task-tabs" class="os-task-tabs"></div>
+            <span id="os-toast" class="os-toast"></span>
+            <div class="os-tray">
+              <span id="tray-shop-status" class="tray-pill closed">TUTUP</span>
+              <span id="tray-money" class="tray-money">$1,500</span>
+              <span class="os-clock" id="os-clock">19:00</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Hotbar -->
+    <div id="hotbar-wrap">
+      <div id="hand-indicator" class="hand-pill hidden"></div>
+      <div id="hotbar"></div>
+    </div>
+
+    <!-- Bottom Status Strip -->
+    <footer id="status-bar">
+      <div class="metric">
+        <span id="shop-badge" class="badge closed">TUTUP</span>
+      </div>
+      <div class="sep"></div>
+      <div class="metric">SALDO <strong id="money">$1,500</strong></div>
+      <div class="sep"></div>
+      <div class="metric">PC WORK <strong id="pc-count">0 / 94</strong></div>
+      <div class="sep"></div>
+      <div class="metric">PELANGGAN <strong id="npc-count">0</strong></div>
+      <div class="sep"></div>
+      <div class="metric">DRAW CALLS <strong id="draw-calls">0</strong></div>
+      <div class="sep"></div>
+      <div class="metric hint-text" id="inspect-box">
+        Arahkan crosshair ke objek...
+      </div>
+      <div class="sep"></div>
+      <div class="metric keys-hint">
+        <kbd>R</kbd> Putar &nbsp; <kbd>G</kbd> Drop &nbsp; <kbd>F</kbd> Lepas
+        &nbsp; <kbd>C</kbd> Cursor
+      </div>
+    </footer>
+
+    <canvas id="game-canvas"></canvas>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

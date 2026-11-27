@@ -1,0 +1,899 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+body {
+  overflow: hidden;
+  background: #121211;
+  font-family:
+    "Inter",
+    system-ui,
+    -apple-system,
+    sans-serif;
+  color: #e7e5e4;
+  font-size: 13px;
+}
+
+#game-canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+
+#crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid rgba(231, 229, 228, 0.85);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 20;
+}
+
+#crosshair.hidden {
+  display: none;
+}
+
+#action-prompt {
+  position: fixed;
+  top: calc(50% + 18px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(18, 18, 16, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f5f5f4;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  pointer-events: none;
+  z-index: 20;
+  white-space: nowrap;
+}
+
+#action-prompt.hidden {
+  display: none;
+}
+
+/* Floating Payment Notifications */
+#payment-toasts {
+  position: fixed;
+  top: 56px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 25;
+}
+
+.pay-toast {
+  background: rgba(18, 24, 20, 0.94);
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  border-left: 3px solid #22c55e;
+  padding: 8px 12px;
+  min-width: 245px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  animation: toastSlideIn 0.22s ease-out;
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+
+.pay-toast.fade-out {
+  opacity: 0;
+  transform: translateX(-12px);
+}
+
+.pay-toast-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 12.5px;
+  color: #4ade80;
+}
+
+.pay-toast-sub {
+  font-size: 11px;
+  color: #d6d3d1;
+  margin-top: 2px;
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Pause Overlay */
+#pause-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(14, 14, 13, 0.76);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 40;
+}
+
+#pause-overlay.hidden {
+  display: none;
+}
+
+.pause-panel {
+  background: #181816;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 28px 32px;
+  width: 410px;
+  text-align: center;
+}
+
+.pause-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #f5f5f4;
+  margin-bottom: 4px;
+}
+
+.pause-sub {
+  color: #a8a29e;
+  font-size: 12px;
+  margin-bottom: 18px;
+}
+
+.primary-btn {
+  width: 100%;
+  padding: 10px 16px;
+  background: #d97706;
+  border: 1px solid #f59e0b;
+  color: #121211;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  margin-bottom: 20px;
+}
+
+.primary-btn:hover {
+  background: #f59e0b;
+}
+
+.shortcut-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+  font-size: 11.5px;
+  color: #a8a29e;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 16px;
+  text-align: left;
+}
+
+.shortcut-list b {
+  color: #e7e5e4;
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+/* --- AUTHENTIC WARNET OS DESKTOP --- */
+#op-desktop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 9, 10, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 35;
+  animation: fadeInOS 0.16s ease-out;
+}
+
+#op-desktop.hidden {
+  display: none;
+}
+
+@keyframes fadeInOS {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.os-monitor-bezel {
+  width: 980px;
+  max-width: 96vw;
+  height: 610px;
+  max-height: 92vh;
+  background: #1c1917;
+  border: 10px solid #292524;
+  outline: 2px solid #44403c;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.85);
+}
+
+.os-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: #0f172a;
+  background-image:
+    radial-gradient(
+      circle at 75% 25%,
+      rgba(217, 119, 6, 0.14),
+      transparent 45%
+    ),
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    28px 28px,
+    28px 28px;
+}
+
+.os-desktop-area {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+.os-desktop-icons {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  z-index: 2;
+}
+
+.os-shortcut {
+  width: 82px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #f5f5f4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 4px;
+  cursor: pointer;
+  font-size: 11px;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.os-shortcut:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.sc-icon {
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 13px;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+}
+
+.sc-icon.amber {
+  background: #b45309;
+  color: #fef3c7;
+}
+.sc-icon.blue {
+  background: #0369a1;
+  color: #e0f2fe;
+}
+.sc-icon.green {
+  background: #15803d;
+  color: #dcfce7;
+}
+.sc-icon.slate {
+  background: #3f3f46;
+  color: #f4f4f5;
+}
+
+/* Draggable OS Windows */
+.os-win {
+  position: absolute;
+  background: #181816;
+  border: 1px solid #52525b;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.68);
+  overflow: hidden;
+}
+
+.os-win.hidden {
+  display: none;
+}
+
+.os-win.maximized {
+  left: 0 !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.os-win-header {
+  height: 32px;
+  background: #27272a;
+  border-bottom: 1px solid #3f3f46;
+  padding: 0 8px 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: grab;
+  font-size: 12px;
+  font-weight: 600;
+  color: #f4f4f5;
+}
+
+.os-win-header:active {
+  cursor: grabbing;
+}
+
+.win-title-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.win-dot {
+  width: 9px;
+  height: 9px;
+  display: inline-block;
+}
+.win-dot.amber {
+  background: #f59e0b;
+}
+.win-dot.blue {
+  background: #38bdf8;
+}
+.win-dot.green {
+  background: #4ade80;
+}
+.win-dot.slate {
+  background: #a1a1aa;
+}
+
+.win-controls {
+  display: flex;
+  gap: 4px;
+}
+
+.win-ctrl-btn {
+  width: 24px;
+  height: 20px;
+  background: #3f3f46;
+  border: 1px solid #52525b;
+  color: #f4f4f5;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.win-ctrl-btn:hover {
+  background: #52525b;
+}
+
+.win-ctrl-btn.close:hover {
+  background: #dc2626;
+  border-color: #ef4444;
+}
+
+.os-win-body {
+  flex: 1;
+  padding: 14px;
+  overflow-y: auto;
+}
+
+/* Warnet Manager Inside OS */
+.mgr-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #20201d;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.mgr-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #a8a29e;
+}
+
+.mgr-desc {
+  font-size: 12px;
+  color: #f5f5f4;
+  margin-top: 2px;
+}
+
+.mgr-power-btn {
+  padding: 7px 14px;
+  font-weight: 700;
+  font-size: 11.5px;
+  cursor: pointer;
+  border: 1px solid #22c55e;
+  background: #16a34a;
+  color: #fff;
+}
+
+.mgr-power-btn.is-open {
+  border-color: #ef4444;
+  background: #dc2626;
+}
+
+.mgr-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mgr-stat-card {
+  background: #20201d;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 8px 10px;
+}
+
+.mgr-stat-card span {
+  display: block;
+  font-size: 10.5px;
+  color: #a8a29e;
+}
+
+.mgr-stat-card strong {
+  display: block;
+  font-size: 15px;
+  color: #f5f5f4;
+  margin-top: 2px;
+}
+
+.mgr-section-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #a8a29e;
+  margin-bottom: 6px;
+}
+
+.mgr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mgr-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 10px;
+  background: #20201d;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 12px;
+}
+
+.mgr-row .st-status.work {
+  color: #4ade80;
+  font-weight: 600;
+}
+.mgr-row .st-status.walking {
+  color: #fbbf24;
+  font-weight: 600;
+}
+.mgr-row .st-status.busy {
+  color: #38bdf8;
+  font-weight: 600;
+}
+.mgr-row .st-status.warn {
+  color: #f87171;
+  font-weight: 600;
+}
+
+/* Shop Inside OS */
+.shop-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(217, 119, 6, 0.12);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  color: #fcd34d;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  margin-bottom: 10px;
+}
+
+.shop-saldo-pill strong {
+  color: #4ade80;
+}
+
+#catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.cat-card {
+  background: #20201d;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  cursor: pointer;
+}
+
+.cat-card:hover {
+  background: #292924;
+  border-color: #d97706;
+}
+
+.cat-card .thumb {
+  width: 60px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 5px;
+}
+
+.cat-card .name {
+  font-weight: 600;
+  font-size: 11.5px;
+  color: #f5f5f4;
+}
+
+.cat-card .tag {
+  font-size: 10px;
+  color: #a8a29e;
+  margin-top: 2px;
+}
+
+.cat-card .buy-price {
+  margin-top: 6px;
+  padding: 3px 8px;
+  background: rgba(217, 119, 6, 0.16);
+  border: 1px solid rgba(217, 119, 6, 0.4);
+  color: #fbbf24;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+/* Start Menu & Taskbar */
+.os-start-menu {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  width: 245px;
+  background: #18181b;
+  border: 1px solid #52525b;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.8);
+  z-index: 30;
+}
+
+.os-start-menu.hidden {
+  display: none;
+}
+
+.sm-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #27272a;
+  border-bottom: 1px solid #3f3f46;
+}
+
+.sm-avatar {
+  width: 30px;
+  height: 30px;
+  background: #d97706;
+  color: #121211;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+
+.sm-user {
+  font-weight: 700;
+  font-size: 12px;
+  color: #f4f4f5;
+}
+.sm-sub {
+  font-size: 10.5px;
+  color: #a1a1aa;
+}
+
+.sm-items {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sm-item {
+  background: transparent;
+  border: none;
+  color: #e4e4e7;
+  text-align: left;
+  padding: 7px 9px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sm-item:hover {
+  background: #27272a;
+}
+
+.sm-footer {
+  padding: 6px;
+  border-top: 1px solid #3f3f46;
+}
+
+.sm-power {
+  width: 100%;
+  background: #dc2626;
+  border: 1px solid #ef4444;
+  color: #fff;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.os-taskbar {
+  height: 36px;
+  background: #141413;
+  border-top: 1px solid #3f3f46;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.os-start-btn {
+  background: #d97706;
+  border: 1px solid #f59e0b;
+  color: #121211;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.os-start-btn:hover {
+  background: #f59e0b;
+}
+
+.os-task-divider {
+  width: 1px;
+  height: 18px;
+  background: #3f3f46;
+}
+
+.os-task-tabs {
+  display: flex;
+  gap: 5px;
+}
+
+.task-tab {
+  background: #27272a;
+  border: 1px solid #3f3f46;
+  color: #d4d4d8;
+  padding: 4px 10px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.task-tab.active {
+  background: #3f3f46;
+  border-color: #71717a;
+  color: #fff;
+  font-weight: 600;
+}
+
+.os-toast {
+  color: #fbbf24;
+  font-size: 11px;
+  margin-left: 6px;
+}
+
+.os-tray {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tray-pill {
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.tray-pill.open {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+.tray-pill.closed {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+.tray-money {
+  color: #fbbf24;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.os-clock {
+  color: #a8a29e;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hotbar & Status Bar */
+#hotbar-wrap {
+  position: fixed;
+  bottom: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.hand-pill {
+  background: rgba(24, 24, 22, 0.94);
+  border: 1px solid #d97706;
+  color: #fbbf24;
+  padding: 5px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.hand-pill.hidden {
+  display: none;
+}
+
+#hotbar {
+  display: flex;
+  gap: 6px;
+}
+
+.slot-box {
+  width: 64px;
+  height: 64px;
+  background: rgba(22, 22, 20, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.slot-box.active {
+  border-color: #d97706;
+  background: rgba(38, 34, 28, 0.94);
+}
+
+.slot-num {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  font-size: 10px;
+  color: #78716c;
+}
+
+.slot-label {
+  font-size: 10px;
+  color: #d6d3d1;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 56px;
+}
+
+#status-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 36px;
+  background: rgba(18, 18, 16, 0.92);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 14px;
+  pointer-events: none;
+  z-index: 10;
+  font-size: 12px;
+  color: #a8a29e;
+}
+
+.metric strong {
+  color: #f5f5f4;
+  font-weight: 600;
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hint-text {
+  color: #e7e5e4;
+}
+.keys-hint {
+  margin-left: auto;
+}
+
+.sep {
+  width: 1px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-family: inherit;
+  color: #e7e5e4;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.badge.open {
+  background: rgba(34, 197, 94, 0.18);
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  color: #4ade80;
+}
+
+.badge.closed {
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #f87171;
+}
