@@ -120,13 +120,17 @@ export class NPCRenderer {
   private capVisorMesh: THREE.InstancedMesh;
   private glassesMesh: THREE.InstancedMesh;
 
-  private torsoMesh: THREE.InstancedMesh;
-  private chestMesh: THREE.InstancedMesh;
+  private maleTorsoMesh: THREE.InstancedMesh;
+  private femaleTorsoMesh: THREE.InstancedMesh;
+  private maleChestMesh: THREE.InstancedMesh;
+  private femaleChestMesh: THREE.InstancedMesh;
   private skirtMesh: THREE.InstancedMesh;
   private backpackMesh: THREE.InstancedMesh;
 
   private legLMesh: THREE.InstancedMesh;
   private legRMesh: THREE.InstancedMesh;
+  private shinLMesh: THREE.InstancedMesh;
+  private shinRMesh: THREE.InstancedMesh;
   private shoeLMesh: THREE.InstancedMesh;
   private shoeRMesh: THREE.InstancedMesh;
   private armLMesh: THREE.InstancedMesh;
@@ -148,8 +152,11 @@ export class NPCRenderer {
     const torsoMat = new THREE.MeshLambertMaterial({
       map: this.createShirtAtlasTexture(),
     });
-    const chestMat = new THREE.MeshLambertMaterial({
-      map: this.createChestTexture(),
+    const maleChestMat = new THREE.MeshLambertMaterial({
+      map: this.createMaleChestTexture(),
+    });
+    const femaleChestMat = new THREE.MeshLambertMaterial({
+      map: this.createFemaleChestTexture(),
     });
     const skirtMat = new THREE.MeshLambertMaterial({
       map: this.createSkirtTexture(),
@@ -201,14 +208,24 @@ export class NPCRenderer {
       this.max,
     );
 
-    this.torsoMesh = new THREE.InstancedMesh(
-      this.createTorsoGeometry(),
+    this.maleTorsoMesh = new THREE.InstancedMesh(
+      this.createMaleTorsoGeometry(),
       torsoMat,
       this.max,
     );
-    this.chestMesh = new THREE.InstancedMesh(
-      this.createChestWedgeGeometry(),
-      chestMat,
+    this.femaleTorsoMesh = new THREE.InstancedMesh(
+      this.createFemaleTorsoGeometry(),
+      torsoMat,
+      this.max,
+    );
+    this.maleChestMesh = new THREE.InstancedMesh(
+      this.createMaleChestGeometry(),
+      maleChestMat,
+      this.max,
+    );
+    this.femaleChestMesh = new THREE.InstancedMesh(
+      this.createFemaleChestGeometry(),
+      femaleChestMat,
       this.max,
     );
     this.skirtMesh = new THREE.InstancedMesh(
@@ -222,23 +239,34 @@ export class NPCRenderer {
       this.max,
     );
 
+    // Paha, betis & lengan dibuat lebih berisi (chunky anime-voxel) agar tidak cungkring
     this.legLMesh = new THREE.InstancedMesh(
-      this.createTaperedLimbGeometry(0.132, 0.14, 0.112, 0.12),
+      this.createTaperedLimbGeometry(0.156, 0.162, 0.142, 0.148),
       legMat,
       this.max,
     );
     this.legRMesh = new THREE.InstancedMesh(
-      this.createTaperedLimbGeometry(0.132, 0.14, 0.112, 0.12),
+      this.createTaperedLimbGeometry(0.156, 0.162, 0.142, 0.148),
+      legMat,
+      this.max,
+    );
+    this.shinLMesh = new THREE.InstancedMesh(
+      this.createTaperedLimbGeometry(0.142, 0.148, 0.13, 0.138),
+      legMat,
+      this.max,
+    );
+    this.shinRMesh = new THREE.InstancedMesh(
+      this.createTaperedLimbGeometry(0.142, 0.148, 0.13, 0.138),
       legMat,
       this.max,
     );
     this.armLMesh = new THREE.InstancedMesh(
-      this.createTaperedLimbGeometry(0.115, 0.12, 0.098, 0.104),
+      this.createTaperedLimbGeometry(0.136, 0.14, 0.12, 0.126),
       armMat,
       this.max,
     );
     this.armRMesh = new THREE.InstancedMesh(
-      this.createTaperedLimbGeometry(0.115, 0.12, 0.098, 0.104),
+      this.createTaperedLimbGeometry(0.136, 0.14, 0.12, 0.126),
       armMat,
       this.max,
     );
@@ -262,12 +290,16 @@ export class NPCRenderer {
       this.ponytailMesh,
       this.capVisorMesh,
       this.glassesMesh,
-      this.torsoMesh,
-      this.chestMesh,
+      this.maleTorsoMesh,
+      this.femaleTorsoMesh,
+      this.maleChestMesh,
+      this.femaleChestMesh,
       this.skirtMesh,
       this.backpackMesh,
       this.legLMesh,
       this.legRMesh,
+      this.shinLMesh,
+      this.shinRMesh,
       this.shoeLMesh,
       this.shoeRMesh,
       this.armLMesh,
@@ -275,7 +307,6 @@ export class NPCRenderer {
     ];
   }
 
-  // PRNG independen agar setiap atribut karakter benar-benar acak dan tidak berkorelasi
   private createRng(seedStr: string): () => number {
     let h = 2166136261;
     for (let i = 0; i < seedStr.length; i++) {
@@ -616,17 +647,64 @@ export class NPCRenderer {
     return mergeGeometries(parts, false);
   }
 
-  private createTorsoGeometry(): THREE.BufferGeometry {
+  // Torso Cowok: Bahu bidang (0.385m) menyempit V-taper ke pinggang (0.305m), pinggul lurus (0.315m)
+  private createMaleTorsoGeometry(): THREE.BufferGeometry {
+    const parts: THREE.BufferGeometry[] = [];
+    parts.push(
+      this.createTaperedBox(
+        {
+          y0: -0.04,
+          y1: 0.24,
+          topW: 0.385,
+          topD: 0.205,
+          botW: 0.305,
+          botD: 0.175,
+        },
+        {
+          front: [0.0, 0.45, 0.5, 1.0],
+          back: [0.5, 0.45, 1.0, 1.0],
+          right: [0.0, 0.45, 0.5, 1.0],
+          left: [0.0, 0.45, 0.5, 1.0],
+          top: [0.0, 0.9, 0.5, 1.0],
+          bottom: [0.0, 0.45, 0.5, 0.55],
+        },
+      ),
+    );
+    parts.push(
+      this.createTaperedBox(
+        {
+          y0: -0.24,
+          y1: -0.04,
+          topW: 0.305,
+          topD: 0.175,
+          botW: 0.315,
+          botD: 0.185,
+        },
+        {
+          front: [0.0, 0.0, 0.5, 0.45],
+          back: [0.5, 0.0, 1.0, 0.45],
+          right: [0.0, 0.0, 0.5, 0.45],
+          left: [0.0, 0.0, 0.5, 0.45],
+          top: [0.0, 0.4, 0.5, 0.45],
+          bottom: [0.0, 0.0, 0.5, 0.1],
+        },
+      ),
+    );
+    return mergeGeometries(parts, false);
+  }
+
+  // Torso Cewek: Hourglass proporsional — Bahu (0.325m), Pinggang ramping (0.258m), Pinggul (0.335m)
+  private createFemaleTorsoGeometry(): THREE.BufferGeometry {
     const parts: THREE.BufferGeometry[] = [];
     parts.push(
       this.createTaperedBox(
         {
           y0: -0.05,
           y1: 0.24,
-          topW: 0.35,
-          topD: 0.195,
-          botW: 0.295,
-          botD: 0.165,
+          topW: 0.325,
+          topD: 0.185,
+          botW: 0.258,
+          botD: 0.155,
         },
         {
           front: [0.0, 0.45, 0.5, 1.0],
@@ -643,10 +721,10 @@ export class NPCRenderer {
         {
           y0: -0.24,
           y1: -0.05,
-          topW: 0.295,
-          topD: 0.165,
+          topW: 0.258,
+          topD: 0.155,
           botW: 0.335,
-          botD: 0.19,
+          botD: 0.188,
         },
         {
           front: [0.0, 0.0, 0.5, 0.45],
@@ -661,49 +739,128 @@ export class NPCRenderer {
     return mergeGeometries(parts, false);
   }
 
-  private createChestWedgeGeometry(): THREE.BufferGeometry {
+  // Chest Cowok: Blok otot dada (pectoral slab) tipis (~1.8cm) agar dada bidang tidak rata papan
+  private createMaleChestGeometry(): THREE.BufferGeometry {
     const parts: THREE.BufferGeometry[] = [];
+    // Bagian atas rata dari selangka ke bidang dada
     parts.push(
       this.createTaperedBox(
         {
-          y0: -0.015,
-          y1: 0.068,
-          topW: 0.338,
-          topD: 0.04,
-          botW: 0.342,
-          botD: 0.095,
-          topOz: 0.01,
-          botOz: 0.036,
+          y0: 0.075,
+          y1: 0.205,
+          topW: 0.368,
+          topD: 0.068,
+          botW: 0.348,
+          botD: 0.078,
+          topOz: 0.074,
+          botOz: 0.079,
         },
         {
-          front: [0.0, 0.45, 1.0, 1.0],
-          right: [0.0, 0.45, 1.0, 1.0],
-          left: [0.0, 0.45, 1.0, 1.0],
+          front: [0.0, 0.28, 1.0, 1.0],
+          right: [0.0, 0.28, 1.0, 1.0],
+          left: [0.0, 0.28, 1.0, 1.0],
           top: [0.0, 0.85, 1.0, 1.0],
-          back: [0.0, 0.45, 1.0, 1.0],
-          bottom: [0.0, 0.0, 1.0, 0.45],
+          back: [0.0, 0.28, 1.0, 1.0],
+          bottom: [0.0, 0.28, 1.0, 0.45],
         },
       ),
     );
+    // Bevel bawah dada masuk halus ke perut atas
     parts.push(
       this.createTaperedBox(
         {
-          y0: -0.062,
-          y1: -0.015,
-          topW: 0.342,
-          topD: 0.095,
-          botW: 0.312,
-          botD: 0.032,
-          topOz: 0.036,
-          botOz: 0.004,
+          y0: 0.042,
+          y1: 0.075,
+          topW: 0.348,
+          topD: 0.078,
+          botW: 0.326,
+          botD: 0.056,
+          topOz: 0.079,
+          botOz: 0.068,
         },
         {
-          front: [0.0, 0.0, 1.0, 0.45],
-          right: [0.0, 0.0, 1.0, 0.45],
-          left: [0.0, 0.0, 1.0, 0.45],
-          bottom: [0.0, 0.0, 1.0, 0.25],
-          top: [0.0, 0.45, 1.0, 0.6],
-          back: [0.0, 0.0, 1.0, 0.45],
+          front: [0.0, 0.0, 1.0, 0.28],
+          right: [0.0, 0.0, 1.0, 0.28],
+          left: [0.0, 0.0, 1.0, 0.28],
+          bottom: [0.0, 0.0, 1.0, 0.2],
+          top: [0.0, 0.28, 1.0, 0.4],
+          back: [0.0, 0.0, 1.0, 0.28],
+        },
+      ),
+    );
+    return mergeGeometries(parts, false);
+  }
+
+  // Chest Cewek (Blockbench Flat-Bevel Style):
+  // Mulai rata dari selangka atas, turun miring halus (~4cm), bidang depan datar (bukan segitiga lancip), lalu tuck ke rusuk
+  private createFemaleChestGeometry(): THREE.BufferGeometry {
+    const parts: THREE.BufferGeometry[] = [];
+    // 1. Upper slope: nyambung mulus dari dada atas (y=0.20) ke puncak depan (y=0.11)
+    parts.push(
+      this.createTaperedBox(
+        {
+          y0: 0.11,
+          y1: 0.2,
+          topW: 0.312,
+          topD: 0.052,
+          botW: 0.294,
+          botD: 0.092,
+          topOz: 0.066,
+          botOz: 0.086,
+        },
+        {
+          front: [0.0, 0.68, 1.0, 1.0],
+          right: [0.0, 0.68, 1.0, 1.0],
+          left: [0.0, 0.68, 1.0, 1.0],
+          top: [0.0, 0.88, 1.0, 1.0],
+          back: [0.0, 0.68, 1.0, 1.0],
+          bottom: [0.0, 0.68, 1.0, 0.75],
+        },
+      ),
+    );
+    // 2. Flat front bevel: bidang depan rata vertikal (y=0.048..0.11) sehingga siluet samping tidak runcing
+    parts.push(
+      this.createTaperedBox(
+        {
+          y0: 0.048,
+          y1: 0.11,
+          topW: 0.294,
+          topD: 0.092,
+          botW: 0.278,
+          botD: 0.092,
+          topOz: 0.086,
+          botOz: 0.086,
+        },
+        {
+          front: [0.0, 0.24, 1.0, 0.68],
+          right: [0.0, 0.24, 1.0, 0.68],
+          left: [0.0, 0.24, 1.0, 0.68],
+          top: [0.0, 0.65, 1.0, 0.72],
+          bottom: [0.0, 0.2, 1.0, 0.28],
+          back: [0.0, 0.24, 1.0, 0.68],
+        },
+      ),
+    );
+    // 3. Underbust tuck: lipatan bawah pendek kembali ke rusuk (y=0.002..0.048)
+    parts.push(
+      this.createTaperedBox(
+        {
+          y0: 0.002,
+          y1: 0.048,
+          topW: 0.278,
+          topD: 0.092,
+          botW: 0.266,
+          botD: 0.052,
+          topOz: 0.086,
+          botOz: 0.06,
+        },
+        {
+          front: [0.0, 0.0, 1.0, 0.24],
+          right: [0.0, 0.0, 1.0, 0.24],
+          left: [0.0, 0.0, 1.0, 0.24],
+          bottom: [0.0, 0.0, 1.0, 0.15],
+          top: [0.0, 0.22, 1.0, 0.28],
+          back: [0.0, 0.0, 1.0, 0.24],
         },
       ),
     );
@@ -711,14 +868,13 @@ export class NPCRenderer {
   }
 
   private createSkirtGeometry(): THREE.BufferGeometry {
-    // Rok A-line lebih mekar di sisi depan & belakang (botD: 0.335) agar lutut tidak tembus saat berjalan
     return this.createTaperedBox({
       y0: -0.23,
       y1: 0.0,
-      topW: 0.315,
-      topD: 0.195,
-      botW: 0.44,
-      botD: 0.335,
+      topW: 0.332,
+      topD: 0.205,
+      botW: 0.455,
+      botD: 0.345,
     });
   }
 
@@ -765,19 +921,20 @@ export class NPCRenderer {
     });
   }
 
+  // Sepatu chunky proporsional dengan kaki yang lebih berisi
   private createLayeredShoeGeometry(): THREE.BufferGeometry {
     const parts: THREE.BufferGeometry[] = [];
     parts.push(
       this.createTaperedBox(
         {
           y0: 0.0,
-          y1: 0.032,
-          topW: 0.132,
-          topD: 0.205,
-          botW: 0.136,
-          botD: 0.212,
-          topOz: 0.028,
-          botOz: 0.03,
+          y1: 0.034,
+          topW: 0.148,
+          topD: 0.22,
+          botW: 0.154,
+          botD: 0.228,
+          topOz: 0.03,
+          botOz: 0.032,
         },
         {
           front: [0, 0, 1, 0.3],
@@ -792,14 +949,14 @@ export class NPCRenderer {
     parts.push(
       this.createTaperedBox(
         {
-          y0: 0.032,
-          y1: 0.078,
-          topW: 0.122,
-          topD: 0.155,
-          botW: 0.13,
-          botD: 0.198,
+          y0: 0.034,
+          y1: 0.082,
+          topW: 0.138,
+          topD: 0.168,
+          botW: 0.146,
+          botD: 0.212,
           topOz: 0.008,
-          botOz: 0.026,
+          botOz: 0.028,
         },
         {
           front: [0, 0.3, 1, 0.72],
@@ -814,12 +971,12 @@ export class NPCRenderer {
     parts.push(
       this.createTaperedBox(
         {
-          y0: 0.078,
-          y1: 0.108,
-          topW: 0.128,
-          topD: 0.138,
-          botW: 0.128,
-          botD: 0.142,
+          y0: 0.082,
+          y1: 0.112,
+          topW: 0.142,
+          topD: 0.15,
+          botW: 0.142,
+          botD: 0.155,
           topOz: 0.0,
           botOz: 0.002,
         },
@@ -842,52 +999,56 @@ export class NPCRenderer {
 
     const rng = this.createRng(npc.id);
 
-    // 55% Cowok, 45% Cewek (seimbang & natural untuk pengunjung warnet)
     const gender: Gender = rng() < 0.55 ? "male" : "female";
 
-    // Distribusi postur tubuh (bocil diperkecil jadi ~10%, cowok rata-rata lebih tinggi)
+    // Skala 1:1 sejajar kamera player (eyeHeight = 1.65m)
     const rBuild = rng();
     let build: BodyBuild = "regular";
-    let heightScale = 1.0;
-    let widthScale = 1.0;
-    let depthScale = 1.0;
-    let headScale = 1.0;
+    let heightScale = 1.38;
+    let widthScale = 1.15;
+    let depthScale = 1.15;
+    let headScale = 1.14;
 
     if (rBuild < 0.1) {
       build = "kid";
-      heightScale = 0.8 + rng() * 0.06;
-      widthScale = 0.86 + rng() * 0.05;
-      depthScale = 0.88;
-      headScale = 0.94;
+      heightScale = 1.1 + rng() * 0.08;
+      widthScale = 0.98 + rng() * 0.05;
+      depthScale = 1.0;
+      headScale = 1.04;
     } else if (rBuild < 0.44) {
       build = "slim";
-      heightScale = 1.06 + rng() * 0.09; // Jangkung 1.06x..1.15x
-      widthScale = 0.9 + rng() * 0.05;
-      depthScale = 0.9;
-      headScale = 1.02;
+      heightScale = 1.42 + rng() * 0.09;
+      widthScale = 1.06 + rng() * 0.05;
+      depthScale = 1.06;
+      headScale = 1.16;
     } else if (rBuild < 0.68) {
       build = "chubby";
-      heightScale = 0.97 + rng() * 0.08;
-      widthScale = 1.15 + rng() * 0.11;
-      depthScale = 1.18;
-      headScale = 1.03;
+      heightScale = 1.33 + rng() * 0.08;
+      widthScale = 1.28 + rng() * 0.1;
+      depthScale = 1.3;
+      headScale = 1.17;
     } else {
       build = "regular";
-      heightScale = 1.0 + rng() * 0.08;
-      widthScale = 0.96 + rng() * 0.06;
-      depthScale = 0.98;
-      headScale = 1.0;
+      heightScale = 1.36 + rng() * 0.08;
+      widthScale = 1.14 + rng() * 0.06;
+      depthScale = 1.15;
+      headScale = 1.14;
     }
 
     if (gender === "female") {
-      widthScale *= 0.91;
-      heightScale *= 0.93; // Cewek rata-rata sedikit lebih pendek dari cowok
+      widthScale *= 0.94;
+      heightScale *= 0.93;
+      headScale *= 0.96;
     }
 
+    // Variasi ketebalan chest halus (bukan segitiga tajam)
     const chestScale =
-      gender === "female" && build !== "kid" ? 0.8 + rng() * 0.35 : 0;
+      build === "kid"
+        ? 0
+        : gender === "female"
+          ? 0.88 + rng() * 0.24
+          : 0.85 + rng() * 0.28;
 
-    // Gaya rambut benar-benar acak per individu
     const rHair = rng();
     let hairStyle: 0 | 1 | 2 | 3 = 0;
     if (gender === "female") {
@@ -903,7 +1064,6 @@ export class NPCRenderer {
         ? CAP_COLORS[Math.floor(rng() * CAP_COLORS.length)]
         : hairPalette[Math.floor(rng() * hairPalette.length)];
 
-    // Bawahan cewek: 42% celana panjang, 34% rok pendek, 24% rok panjang (independen!)
     let hasSkirt = false;
     let isLongSkirt = false;
     if (gender === "female") {
@@ -920,7 +1080,6 @@ export class NPCRenderer {
     const isStudentOrCoder =
       npc.screenActivity === "thesis" || npc.screenActivity === "coding";
 
-    // Kacamata & ransel dikocok terpisah supaya tidak menumpuk di satu karakter terus
     const hasGlasses = isStudentOrCoder ? rng() < 0.28 : rng() < 0.1;
     const glassesColor =
       GLASSES_COLORS[Math.floor(rng() * GLASSES_COLORS.length)];
@@ -1083,21 +1242,58 @@ export class NPCRenderer {
     return tex;
   }
 
-  private createChestTexture(): THREE.CanvasTexture {
+  private createMaleChestTexture(): THREE.CanvasTexture {
     const c = document.createElement("canvas");
-    c.width = 16;
-    c.height = 16;
+    c.width = 32;
+    c.height = 32;
     const ctx = c.getContext("2d")!;
 
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, 16, 6);
-    ctx.fillStyle = "#f4f4f5";
-    ctx.fillRect(0, 6, 16, 3);
+    // Bidang utama dada
+    ctx.fillStyle = "#fafafa";
+    ctx.fillRect(0, 0, 32, 23);
 
+    // Garis tengah sternum tipis
+    ctx.fillStyle = "#e4e4e7";
+    ctx.fillRect(15, 6, 2, 16);
+
+    // Lipatan bawah pectoral
     ctx.fillStyle = "#d4d4d8";
-    ctx.fillRect(0, 9, 16, 4);
+    ctx.fillRect(0, 23, 32, 5);
     ctx.fillStyle = "#a1a1aa";
-    ctx.fillRect(0, 13, 16, 3);
+    ctx.fillRect(0, 28, 32, 4);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private createFemaleChestTexture(): THREE.CanvasTexture {
+    const c = document.createElement("canvas");
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext("2d")!;
+
+    // Upper slope (v: 0.68..1.0 -> y: 0..10)
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, 32, 10);
+
+    // Flat front bevel (v: 0.24..0.68 -> y: 10..24)
+    ctx.fillStyle = "#f4f4f5";
+    ctx.fillRect(0, 10, 32, 14);
+
+    // Shading tengah ala karakter Blockbench supaya dimensi kebaca tanpa poligon tajam
+    ctx.fillStyle = "#e4e4e7";
+    ctx.fillRect(15, 8, 2, 16);
+    ctx.fillStyle = "#d4d4d8";
+    ctx.fillRect(15, 13, 2, 8);
+
+    // Underbust tuck (v: 0.0..0.24 -> y: 24..32)
+    ctx.fillStyle = "#d4d4d8";
+    ctx.fillRect(0, 24, 32, 4);
+    ctx.fillStyle = "#a1a1aa";
+    ctx.fillRect(0, 28, 32, 4);
 
     const tex = new THREE.CanvasTexture(c);
     tex.magFilter = THREE.NearestFilter;
@@ -1252,13 +1448,12 @@ export class NPCRenderer {
         mesh.setMatrixAt(i, this.dummy.matrix);
       };
 
-      // Limit ROM ayunan kaki khusus karakter ber-rok agar kain rok tidak pernah tertembus lutut
       const strideAmp = app.hasSkirt ? (app.isLongSkirt ? 0.2 : 0.34) : 0.56;
       const stride = isWalking ? Math.sin(npc.walkPhase) * strideAmp : 0;
       const walkBob = isWalking ? Math.abs(Math.sin(npc.walkPhase)) * 0.026 : 0;
       const walkSway = isWalking ? Math.sin(npc.walkPhase) * 0.024 : 0;
 
-      const hipY = isSitting ? npc.y + 0.56 : npc.y + 0.48 * hScale + walkBob;
+      const hipY = isSitting ? npc.y + 0.54 : npc.y + 0.48 * hScale + walkBob;
 
       let torsoPitch = isWalking ? 0.035 : 0;
       let torsoRoll = walkSway;
@@ -1295,63 +1490,88 @@ export class NPCRenderer {
         headPitch = 0.08 + Math.sin(npc.timer * 9) * 0.06;
       }
 
-      // 1. TORSO TAPERED, CHEST WEDGE HORIZONTAL, ROK DINAMIS & RANSEL
+      // 1. TORSO (MALE V-TAPER / FEMALE HOURGLASS), CHEST BLOCK, ROK & RANSEL
       const torsoCenterY = hipY + 0.24 * hScale;
-      placePart(
-        this.torsoMesh,
-        0,
-        torsoCenterY,
-        torsoForwardZ,
-        torsoPitch,
-        torsoRoll,
-        wScale,
-        hScale,
-        dScale,
-      );
 
-      if (app.chestScale > 0) {
-        const chestLocalY = 0.325 * hScale;
-        const chestLocalZ = 0.086 * dScale;
-        const cz =
-          torsoForwardZ +
-          chestLocalZ * Math.cos(torsoPitch) +
-          chestLocalY * Math.sin(torsoPitch);
-        const cy =
-          hipY +
-          chestLocalY * Math.cos(torsoPitch) -
-          chestLocalZ * Math.sin(torsoPitch);
+      if (app.gender === "female") {
         placePart(
-          this.chestMesh,
+          this.femaleTorsoMesh,
           0,
-          cy,
-          cz,
+          torsoCenterY,
+          torsoForwardZ,
           torsoPitch,
           torsoRoll,
           wScale,
-          hScale * (0.92 + (app.chestScale - 0.8) * 0.25),
-          dScale * app.chestScale,
+          hScale,
+          dScale,
         );
+        placePart(this.maleTorsoMesh, 0, -10, 0, 0, 0, 0, 0, 0);
+
+        if (app.chestScale > 0) {
+          // Menggunakan pivot yang sama persis dengan torso agar chest menyatu mulus tanpa selip
+          placePart(
+            this.femaleChestMesh,
+            0,
+            torsoCenterY,
+            torsoForwardZ,
+            torsoPitch,
+            torsoRoll,
+            wScale,
+            hScale,
+            dScale * app.chestScale,
+          );
+        } else {
+          placePart(this.femaleChestMesh, 0, -10, 0, 0, 0, 0, 0, 0);
+        }
+        placePart(this.maleChestMesh, 0, -10, 0, 0, 0, 0, 0, 0);
       } else {
-        placePart(this.chestMesh, 0, -10, 0, 0, 0, 0, 0, 0);
+        placePart(
+          this.maleTorsoMesh,
+          0,
+          torsoCenterY,
+          torsoForwardZ,
+          torsoPitch,
+          torsoRoll,
+          wScale,
+          hScale,
+          dScale,
+        );
+        placePart(this.femaleTorsoMesh, 0, -10, 0, 0, 0, 0, 0, 0);
+
+        if (app.chestScale > 0) {
+          placePart(
+            this.maleChestMesh,
+            0,
+            torsoCenterY,
+            torsoForwardZ,
+            torsoPitch,
+            torsoRoll,
+            wScale,
+            hScale,
+            dScale * app.chestScale,
+          );
+        } else {
+          placePart(this.maleChestMesh, 0, -10, 0, 0, 0, 0, 0, 0);
+        }
+        placePart(this.femaleChestMesh, 0, -10, 0, 0, 0, 0, 0, 0);
       }
 
       if (app.hasSkirt) {
         const skirtScaleY = (app.isLongSkirt ? 1.72 : 0.96) * hScale;
         if (isSitting) {
-          const sitSkirtY = app.isLongSkirt ? 1.25 : 0.85;
+          const sitSkirtLen = app.isLongSkirt ? 1.38 : 0.92;
           placePart(
             this.skirtMesh,
             0,
-            hipY + 0.035,
-            0.04,
-            -Math.PI / 2.15,
+            hipY + 0.065,
+            0.05,
+            -1.48,
             0,
-            wScale * 1.03,
-            sitSkirtY,
-            dScale * 1.04,
+            wScale * 1.04,
+            sitSkirtLen,
+            dScale * 0.84,
           );
         } else {
-          // Rok ikut terdorong halus ke depan mengikuti langkah lutut (rx negatif = maju ke +Z)
           const skirtDynamicPitch = -Math.abs(stride) * 0.28;
           placePart(
             this.skirtMesh,
@@ -1441,20 +1661,17 @@ export class NPCRenderer {
       placeHeadAcc(this.hairCrownMesh, 0, 0, 0, 1, crownScaleY, 1);
 
       if (app.hairStyle === 2) {
-        // Topi Cap streetwear
         placeHeadAcc(this.capVisorMesh, 0, 0.088, 0.168, 1, 1, 1, 0.08, 0);
         placeHeadAcc(this.hairSideLocksMesh, 0, -10, 0, 0, 0, 0);
         placeHeadAcc(this.hairBackLongMesh, 0, -10, 0, 0, 0, 0);
         placeHeadAcc(this.ponytailMesh, 0, -10, 0, 0, 0, 0);
       } else if (app.hairStyle === 3) {
-        // Rambut panjang tergerai + side locks
         const longScaleY = isSitting ? 0.62 : 1.0;
         placeHeadAcc(this.hairBackLongMesh, 0, 0, 0, 1, longScaleY, 1);
         placeHeadAcc(this.hairSideLocksMesh, 0, 0, 0, 1, 1, 1);
         placeHeadAcc(this.capVisorMesh, 0, -10, 0, 0, 0, 0);
         placeHeadAcc(this.ponytailMesh, 0, -10, 0, 0, 0, 0);
       } else if (app.gender === "female" && app.hairStyle === 1) {
-        // Cewek ponytail miring belakang
         const tailSway = isWalking ? Math.sin(npc.walkPhase) * 0.18 : 0.04;
         placeHeadAcc(this.hairSideLocksMesh, 0, 0, 0, 1, 0.85, 1);
         placeHeadAcc(
@@ -1471,7 +1688,6 @@ export class NPCRenderer {
         placeHeadAcc(this.hairBackLongMesh, 0, -10, 0, 0, 0, 0);
         placeHeadAcc(this.capVisorMesh, 0, -10, 0, 0, 0, 0);
       } else {
-        // Rambut bob cewek / pendek berponi cowok
         if (app.gender === "female") {
           placeHeadAcc(this.hairSideLocksMesh, 0, 0, 0, 1, 0.8, 1);
         } else {
@@ -1488,20 +1704,22 @@ export class NPCRenderer {
         placeHeadAcc(this.glassesMesh, 0, -10, 0, 0, 0, 0);
       }
 
-      // 3. KAKI TAPERED & SEPATU BERLAPIS
-      const legThick = wScale * 0.94;
-      const legDepth = dScale * 0.94;
-      const legX = 0.084 * wScale;
+      // 3. PAHA BERISI, LUTUT NEKUK, BETIS & SEPATU BERLAPIS
+      const legThick = wScale * 0.96;
+      const legDepth = dScale * 0.96;
+      const legX = 0.082 * wScale;
       const shoeScaleX = legThick;
-      const shoeScaleY = hScale;
-      const shoeScaleZ = Math.max(0.88, hScale * 0.96);
+      const shoeScaleY = Math.min(1.18, hScale * 0.86);
+      const shoeScaleZ = Math.min(1.16, hScale * 0.84);
 
       if (isSitting) {
-        const thighLen = 0.36;
+        const thighLen = 0.32;
+        const shinLen = 0.42;
+
         placePart(
           this.legLMesh,
           -legX,
-          hipY + 0.02,
+          hipY + 0.03,
           thighLen * 0.5,
           -Math.PI / 2,
           0,
@@ -1512,7 +1730,7 @@ export class NPCRenderer {
         placePart(
           this.legRMesh,
           legX,
-          hipY + 0.02,
+          hipY + 0.03,
           thighLen * 0.5,
           -Math.PI / 2,
           0,
@@ -1520,12 +1738,37 @@ export class NPCRenderer {
           thighLen,
           legDepth,
         );
+
+        const shinCenterY = hipY - shinLen * 0.5;
+        placePart(
+          this.shinLMesh,
+          -legX,
+          shinCenterY,
+          thighLen,
+          0,
+          0,
+          legThick,
+          shinLen,
+          legDepth,
+        );
+        placePart(
+          this.shinRMesh,
+          legX,
+          shinCenterY,
+          thighLen,
+          0,
+          0,
+          legThick,
+          shinLen,
+          legDepth,
+        );
+
         placePart(
           this.shoeLMesh,
           -legX,
-          hipY - 0.035,
-          thighLen + 0.02,
-          -Math.PI / 2,
+          npc.y,
+          thighLen + 0.01,
+          0,
           0,
           shoeScaleX,
           shoeScaleY,
@@ -1534,62 +1777,100 @@ export class NPCRenderer {
         placePart(
           this.shoeRMesh,
           legX,
-          hipY - 0.035,
-          thighLen + 0.02,
-          -Math.PI / 2,
+          npc.y,
+          thighLen + 0.01,
+          0,
           0,
           shoeScaleX,
           shoeScaleY,
           shoeScaleZ,
         );
       } else {
-        const legLen = 0.38 * hScale;
-        const halfLeg = legLen * 0.5;
+        const thighLen = 0.2 * hScale;
+        const shinLen = 0.19 * hScale;
+        const shoeSoleOffset = 0.09 * hScale;
+
+        // Kaki Kiri
+        const kneeBendL = isWalking ? Math.max(0, stride * 0.55) : 0;
+        const shinPitchL = stride - kneeBendL;
+        const kneeLY = hipY - thighLen * Math.cos(stride);
+        const kneeLZ = thighLen * Math.sin(stride);
 
         placePart(
           this.legLMesh,
           -legX,
-          hipY - halfLeg * Math.cos(stride),
-          halfLeg * Math.sin(stride),
+          hipY - thighLen * 0.5 * Math.cos(stride),
+          thighLen * 0.5 * Math.sin(stride),
           -stride,
           0,
           legThick,
-          legLen,
+          thighLen,
           legDepth,
         );
-        const ankleLY = hipY - legLen * Math.cos(stride) - 0.1 * hScale;
-        const ankleLZ = legLen * Math.sin(stride);
+        placePart(
+          this.shinLMesh,
+          -legX,
+          kneeLY - shinLen * 0.5 * Math.cos(shinPitchL),
+          kneeLZ + shinLen * 0.5 * Math.sin(shinPitchL),
+          -shinPitchL,
+          0,
+          legThick,
+          shinLen,
+          legDepth,
+        );
+        const ankleLY =
+          kneeLY - shinLen * Math.cos(shinPitchL) - shoeSoleOffset;
+        const ankleLZ = kneeLZ + shinLen * Math.sin(shinPitchL);
         placePart(
           this.shoeLMesh,
           -legX,
           Math.max(npc.y, ankleLY),
           ankleLZ,
-          -stride * 0.35,
+          -shinPitchL * 0.3,
           0,
           shoeScaleX,
           shoeScaleY,
           shoeScaleZ,
         );
 
+        // Kaki Kanan
+        const strideR = -stride;
+        const kneeBendR = isWalking ? Math.max(0, strideR * 0.55) : 0;
+        const shinPitchR = strideR - kneeBendR;
+        const kneeRY = hipY - thighLen * Math.cos(strideR);
+        const kneeRZ = thighLen * Math.sin(strideR);
+
         placePart(
           this.legRMesh,
           legX,
-          hipY - halfLeg * Math.cos(-stride),
-          halfLeg * Math.sin(-stride),
-          stride,
+          hipY - thighLen * 0.5 * Math.cos(strideR),
+          thighLen * 0.5 * Math.sin(strideR),
+          -strideR,
           0,
           legThick,
-          legLen,
+          thighLen,
           legDepth,
         );
-        const ankleRY = hipY - legLen * Math.cos(-stride) - 0.1 * hScale;
-        const ankleRZ = legLen * Math.sin(-stride);
+        placePart(
+          this.shinRMesh,
+          legX,
+          kneeRY - shinLen * 0.5 * Math.cos(shinPitchR),
+          kneeRZ + shinLen * 0.5 * Math.sin(shinPitchR),
+          -shinPitchR,
+          0,
+          legThick,
+          shinLen,
+          legDepth,
+        );
+        const ankleRY =
+          kneeRY - shinLen * Math.cos(shinPitchR) - shoeSoleOffset;
+        const ankleRZ = kneeRZ + shinLen * Math.sin(shinPitchR);
         placePart(
           this.shoeRMesh,
           legX,
           Math.max(npc.y, ankleRY),
           ankleRZ,
-          stride * 0.35,
+          -shinPitchR * 0.3,
           0,
           shoeScaleX,
           shoeScaleY,
@@ -1597,16 +1878,19 @@ export class NPCRenderer {
         );
       }
 
-      // 4. TANGAN (-armX = Tangan Kanan/Mouse, +armX = Tangan Kiri/Keyboard)
+      // 4. TANGAN BERISI & RAPAT KE BAHU (-armX = Kanan/Mouse, +armX = Kiri/Keyboard)
       const armThick =
         app.build === "chubby"
           ? 1.12
-          : app.build === "slim" || app.gender === "female"
-            ? 0.85
-            : 0.98;
+          : app.gender === "female"
+            ? 0.9
+            : app.build === "slim"
+              ? 0.93
+              : 1.02;
       const armLen = 0.43 * hScale;
       const halfArm = armLen * 0.5;
-      const armX = 0.175 * wScale + 0.056 * armThick;
+      const shoulderHalfW = (app.gender === "female" ? 0.162 : 0.192) * wScale;
+      const armX = shoulderHalfW + 0.062 * armThick;
       const shoulderY = hipY + 0.43 * hScale;
 
       if (isSitting) {
@@ -1773,8 +2057,10 @@ export class NPCRenderer {
       this.glassesMesh.setColorAt(i, this.colorHelper);
 
       this.colorHelper.setHex(app.shirtColor);
-      this.torsoMesh.setColorAt(i, this.colorHelper);
-      this.chestMesh.setColorAt(i, this.colorHelper);
+      this.maleTorsoMesh.setColorAt(i, this.colorHelper);
+      this.femaleTorsoMesh.setColorAt(i, this.colorHelper);
+      this.maleChestMesh.setColorAt(i, this.colorHelper);
+      this.femaleChestMesh.setColorAt(i, this.colorHelper);
       this.armLMesh.setColorAt(i, this.colorHelper);
       this.armRMesh.setColorAt(i, this.colorHelper);
 
@@ -1784,6 +2070,8 @@ export class NPCRenderer {
       this.colorHelper.setHex(app.hasSkirt ? npc.skinColor : app.pantsColor);
       this.legLMesh.setColorAt(i, this.colorHelper);
       this.legRMesh.setColorAt(i, this.colorHelper);
+      this.shinLMesh.setColorAt(i, this.colorHelper);
+      this.shinRMesh.setColorAt(i, this.colorHelper);
 
       this.colorHelper.setHex(app.pantsColor);
       this.skirtMesh.setColorAt(i, this.colorHelper);
