@@ -153,17 +153,23 @@ export class Pathfinder {
       }
     }
 
-    // 7. Blokir setup PC (meja + kursi) agar NPC tidak menerobos kursi pelanggan lain
+    // 7. Blokir setup PC, Console & Mesin Arcade agar NPC tidak menerobos unit lain
     state.stations.forEach((st, key) => {
       if ((st.floor ?? 0) !== floor) return;
-      if (!st.parts.desk && !st.parts.chair) return;
+      const hasSolid =
+        st.parts.desk ||
+        st.parts.chair ||
+        st.parts.tv_stand ||
+        st.parts.sofa ||
+        st.parts.arcade;
+      if (!hasSolid) return;
 
       const baseX = 10 + st.gx * 2;
       const baseZ = st.gz * 2;
       const rot = st.rot ?? 0;
 
       if (key === ignoreStationKey) {
-        if (!st.parts.desk) return;
+        if (!st.parts.desk && !st.parts.tv_stand && !st.parts.arcade) return;
         if (rot === 0) {
           setBlock(baseX, baseZ);
           setBlock(baseX + 1, baseZ);

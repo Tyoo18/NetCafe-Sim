@@ -1422,8 +1422,9 @@ export class NPCRenderer {
       const hdScale = app.headScale;
 
       const isSitting = npc.state === "PLAYING";
+      const isStandingArcade = npc.state === "STANDING_PLAY";
       const isPaying = npc.state === "PAYING";
-      const isWalking = !isSitting && !isPaying;
+      const isWalking = !isSitting && !isStandingArcade && !isPaying;
 
       const cos = Math.cos(npc.rotY);
       const sin = Math.sin(npc.rotY);
@@ -1967,6 +1968,31 @@ export class NPCRenderer {
             armLen,
             armThick,
           );
+        } else if (npc.screenActivity === "console_play") {
+          // Pose duduk santai pegang gamepad di pangkuan
+          const thumbPress = Math.sin(npc.walkPhase * 1.4) * 0.08;
+          placePart(
+            this.armLMesh,
+            -armX * 0.85,
+            shoulderY - 0.17 * hScale,
+            0.18 + torsoForwardZ,
+            -0.78 + thumbPress,
+            -0.28,
+            armThick,
+            armLen,
+            armThick,
+          );
+          placePart(
+            this.armRMesh,
+            armX * 0.85,
+            shoulderY - 0.17 * hScale,
+            0.18 + torsoForwardZ,
+            -0.78 - thumbPress,
+            0.28,
+            armThick,
+            armLen,
+            armThick,
+          );
         } else {
           const typeAnim = Math.sin(npc.walkPhase) * 0.15;
           placePart(
@@ -1992,6 +2018,31 @@ export class NPCRenderer {
             armThick,
           );
         }
+      } else if (isStandingArcade) {
+        const joyMove = Math.sin(npc.walkPhase * 0.9) * 0.14;
+        const btnMash = Math.sin(npc.walkPhase * 1.8) * 0.16;
+        placePart(
+          this.armLMesh,
+          -armX * 0.9,
+          shoulderY - 0.13 * hScale,
+          0.22,
+          -1.08 + btnMash,
+          -0.15,
+          armThick,
+          armLen,
+          armThick,
+        );
+        placePart(
+          this.armRMesh,
+          armX * 0.9,
+          shoulderY - 0.13 * hScale,
+          0.22,
+          -1.08,
+          joyMove,
+          armThick,
+          armLen,
+          armThick,
+        );
       } else if (isPaying) {
         const payAngle = -0.85;
         placePart(

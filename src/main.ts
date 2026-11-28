@@ -1,10 +1,11 @@
 import "./style.css";
 import * as THREE from "three";
 import {
-  type ComponentType,
+  ALL_ITEM_IDS,
   GameState,
   ITEM_CATALOG,
   SMALL_ITEMS,
+  type StationKind,
 } from "./core/GameState";
 import { NPCManager, type PaymentEvent } from "./core/NPCManager";
 import { SoundManager } from "./core/SoundManager";
@@ -33,7 +34,6 @@ const inspectEl = document.getElementById("inspect-box")!;
 const hotbarEl = document.getElementById("hotbar")!;
 const handIndicatorEl = document.getElementById("hand-indicator")!;
 
-// Elemen Desktop WarnetOS
 const opDesktopEl = document.getElementById("op-desktop")!;
 const osDesktopAreaEl = document.getElementById("os-desktop-area")!;
 const osStartBtn = document.getElementById("os-start-btn")!;
@@ -70,6 +70,7 @@ const debug = new DebugPanel(state, npcMgr);
 
 let confirmResetArmed = false;
 let confirmResetTimer: number | undefined;
+let shopFilter: "all" | StationKind = "all";
 
 pauseSaveBtn.addEventListener("click", () => {
   state.saveToStorage();
@@ -95,7 +96,6 @@ pauseNewBtn.addEventListener("click", () => {
   window.location.reload();
 });
 
-const itemKeys = Object.keys(ITEM_CATALOG) as ComponentType[];
 const maxStations = state.getMaxStations();
 let feedbackTimer = 0;
 
@@ -170,16 +170,12 @@ function closeWindow(winId: string) {
   syncTaskbarTabs();
 }
 
-// Setup Dragging & Window Buttons
 document.querySelectorAll<HTMLElement>(".os-win").forEach((winEl) => {
   winEl.addEventListener("mousedown", () => focusWindow(winEl.id));
 });
 
 document.querySelectorAll<HTMLElement>("[data-open-win]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const id = btn.dataset.openWin!;
-    focusWindow(id);
-  });
+  btn.addEventListener("click", () => focusWindow(btn.dataset.openWin!));
 });
 
 document.querySelectorAll<HTMLElement>("[data-close-win]").forEach((btn) => {
@@ -239,10 +235,8 @@ window.addEventListener("mousemove", (e) => {
     0,
     osDesktopAreaEl.clientHeight - dragState.el.offsetHeight,
   );
-  const nextX = Math.max(0, Math.min(maxX, e.clientX - dragState.offsetX));
-  const nextY = Math.max(0, Math.min(maxY, e.clientY - dragState.offsetY));
-  dragState.el.style.left = `${nextX}px`;
-  dragState.el.style.top = `${nextY}px`;
+  dragState.el.style.left = `${Math.max(0, Math.min(maxX, e.clientX - dragState.offsetX))}px`;
+  dragState.el.style.top = `${Math.max(0, Math.min(maxY, e.clientY - dragState.offsetY))}px`;
 });
 
 window.addEventListener("mouseup", () => {
@@ -255,9 +249,7 @@ osStartBtn.addEventListener("click", (e) => {
 });
 
 osDesktopAreaEl.addEventListener("click", (e) => {
-  if (e.target === osDesktopAreaEl) {
-    osStartMenu.classList.add("hidden");
-  }
+  if (e.target === osDesktopAreaEl) osStartMenu.classList.add("hidden");
 });
 
 function closeOpComputer() {
@@ -273,7 +265,6 @@ mgrToggleShopBtn.addEventListener("click", () => {
   showOsToast(open ? "Warnet dibuka untuk pelanggan!" : "Warnet ditutup.");
 });
 
-// Notifikasi pembayaran pop-up + suara "Ka-Ching!"
 function triggerPaymentNotification(ev: PaymentEvent) {
   sound.playKaChing();
   showFeedback(
@@ -302,16 +293,58 @@ function triggerPaymentNotification(ev: PaymentEvent) {
 }
 
 function renderShopCards() {
+  // Inject filter kategori di atas catalogGrid (1x saja)
+  let filterBar = document.getElementById("shop-filter-bar");
+  if (!filterBar && catalogGrid.parentElement) {
+    filterBar = document.createElement("div");
+    filterBar.id = "shop-filter-bar";
+    filterBar.style.cssText =
+      "display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap;";
+    catalogGrid.parentElement.insertBefore(filterBar, catalogGrid);
+  }
+
+  if (filterBar) {
+    const tabs: Array<{ id: "all" | StationKind; label: string }> = [
+      { id: "all", label: "Semua Item" },
+      { id: "pc", label: "PC & Meja (T1–T3)" },
+      { id: "console", label: "Console & TV (PS2–5)" },
+      { id: "arcade", label: "Mesin Arcade" },
+    ];
+    filterBar.innerHTML = "";
+    for (const t of tabs) {
+      const btn = document.createElement("button");
+      const active = shopFilter === t.id;
+      btn.textContent = t.label;
+      btn.style.cssText = `padding:5px 10px; font-size:11px; font-weight:700; border-radius:4px; cursor:pointer; border:1px solid ${active ? "#f59e0b" : "#44403c"}; background:${active ? "#f59e0b" : "#1c1917"}; color:${active ? "#09090b" : "#e7e5e4"};`;
+      btn.onclick = () => {
+        shopFilter = t.id;
+        renderShopCards();
+      };
+      filterBar.appendChild(btn);
+    }
+  }
+
   catalogGrid.innerHTML = "";
-  itemKeys.forEach((key) => {
+  ALL_ITEM_IDS.filter(
+    (id) => shopFilter === "all" || ITEM_CATALOG[id].stationKind === shopFilter,
+  ).forEach((key) => {
     const info = ITEM_CATALOG[key];
     const isSmall = SMALL_ITEMS.has(key);
+    const tierBadge =
+      info.stationKind === "console" && info.category === "console"
+        ? ` • +$${info.rateBonus}/sesi`
+        : info.stationKind === "arcade"
+          ? ` • Arcade +$${info.rateBonus}`
+          : info.optional
+            ? ` • Bonus +$${info.rateBonus}`
+            : ` • Tier ${info.tier}`;
+
     const card = document.createElement("button");
     card.className = "cat-card";
     card.innerHTML = `
       <div class="thumb">${ITEM_SVGS[key]}</div>
       <div class="name">${info.label}</div>
-      <div class="tag">${isSmall ? "Item Kecil (Tas)" : "Barang Besar (Angkat)"}</div>
+      <div class="tag">${isSmall ? "Tas" : "Angkat"}${tierBadge}</div>
       <div class="buy-price">Beli $${info.price}</div>
     `;
     card.onclick = () => {
@@ -337,10 +370,11 @@ function renderWarnetOSData() {
   trayShopStatusEl.textContent = state.isShopOpen ? "ONLINE" : "TUTUP";
   trayShopStatusEl.className = `tray-pill ${state.isShopOpen ? "open" : "closed"}`;
 
-  // Hitung hanya bilik yang benar-benar sedang dipakai duduk/login
   let activeSeatedCount = 0;
-  state.occupiedStations.forEach((s) => {
-    if (s.isSeated) activeSeatedCount++;
+  state.occupiedStations.forEach((list) => {
+    for (const s of list) {
+      if (s.isSeated) activeSeatedCount++;
+    }
   });
 
   mgrWorkCountEl.textContent = `${state.getOperationalCount()} / ${maxStations}`;
@@ -349,7 +383,7 @@ function renderWarnetOSData() {
 
   if (state.isShopOpen) {
     mgrStatusDescEl.textContent =
-      "Warnet BUKA — pelanggan otomatis masuk mencari PC kosong";
+      "Warnet BUKA — pelanggan otomatis masuk mencari unit kosong";
     mgrToggleShopBtn.textContent = "TUTUP WARNET";
     mgrToggleShopBtn.classList.add("is-open");
   } else {
@@ -359,7 +393,6 @@ function renderWarnetOSData() {
     mgrToggleShopBtn.classList.remove("is-open");
   }
 
-  // Daftar Unit PC (realistis sesuai pembacaan billing server)
   mgrStationListEl.innerHTML = "";
   if (state.stations.size === 0) {
     mgrStationListEl.innerHTML =
@@ -369,30 +402,35 @@ function renderWarnetOSData() {
     state.stations.forEach((st, key) => {
       const row = document.createElement("div");
       row.className = "mgr-row";
-      const session = state.occupiedStations.get(key);
+      const sessions = state.occupiedStations.get(key) ?? [];
+      const activeList = sessions.filter((s) => s.isSeated);
       const isWork = state.isOperational(st);
       const bonus = state.getStationBonus(key);
+      const unitTag =
+        st.kind === "arcade" ? "ARC" : st.kind === "console" ? "PS" : "PC";
+      const summary = state.getStationSummaryLabel(st);
 
       let statusHtml = "";
-      if (session && session.isSeated) {
-        statusHtml = `<span class="st-status busy">${session.activityLabel} (${session.remaining}d • $${session.bill})</span>`;
+      if (activeList.length > 0) {
+        const desc = activeList
+          .map((s) => `${s.activityLabel} (${s.remaining}d • $${s.bill})`)
+          .join(" + ");
+        statusHtml = `<span class="st-status busy">${desc}</span>`;
       } else if (isWork) {
-        const bonusTag = bonus > 0 ? ` • +$${bonus} Fasilitas` : "";
-        statusHtml = `<span class="st-status work">READY${bonusTag}</span>`;
+        statusHtml = `<span class="st-status work">READY • +$${bonus} Tarif</span>`;
       } else {
         const miss = state.getMissingItems(st).join(", ");
         statusHtml = `<span class="st-status warn">KURANG: ${miss}</span>`;
       }
 
       row.innerHTML = `
-        <span><strong>PC-${String(idx++).padStart(2, "0")}</strong> <small style="color:#78716c">(Lt.${(st.floor ?? 0) + 1} • Grid ${st.gx},${st.gz})</small></span>
+        <span><strong>${unitTag}-${String(idx++).padStart(2, "0")}</strong> [${summary}] <small style="color:#78716c">(Lt.${(st.floor ?? 0) + 1} • ${st.gx},${st.gz})</small></span>
         ${statusHtml}
       `;
       mgrStationListEl.appendChild(row);
     });
   }
 
-  // Catatan Kas / Transaksi
   finTxCountEl.textContent = String(state.transactions.length);
   finTxListEl.innerHTML = "";
   if (state.transactions.length === 0) {
@@ -516,7 +554,6 @@ function updateTarget(delta: number) {
   const maxReachDist =
     wallHits.length > 0 ? wallHits[0].distance : raycaster.far;
 
-  // 0. Cek Papan Gantungan Open/Closed di Pintu Masuk
   const signHits = raycaster.intersectObjects(
     room.doorSignGroup.children,
     true,
@@ -540,7 +577,6 @@ function updateTarget(delta: number) {
   }
   isTargetingDoorSign = false;
 
-  // 1. Cek Meja OP Bentuk L
   const opHits = raycaster.intersectObjects(
     room.opCounterGroup?.children ?? [],
     false,
@@ -559,7 +595,6 @@ function updateTarget(delta: number) {
   }
   isTargetingOpDesk = false;
 
-  // 2. Cek Kardus Paket
   const hitBox = handBoxRenderer.findTargetedBox(raycaster, state);
   if (
     hitBox &&
@@ -579,7 +614,6 @@ function updateTarget(delta: number) {
   }
   targetedBoxId = null;
 
-  // 3. Cek Barang di Lantai
   let hitGround = handBoxRenderer.findTargetedGroundItem(raycaster);
   const floorHits = raycaster.intersectObjects(room.floorMeshes);
   const floorHit = floorHits.length > 0 ? floorHits[0] : null;
@@ -624,7 +658,6 @@ function updateTarget(delta: number) {
   }
   targetedGroundId = null;
 
-  // 4. Cek Grid Lantai / Meja PC
   if (floorPt && floorHit!.distance <= maxReachDist + 0.05) {
     const { gx, gz } = state.worldToGrid(floorPt.x, floorPt.z);
     if (state.isValidCell(hitFloor, gx, gz)) {
@@ -638,19 +671,21 @@ function updateTarget(delta: number) {
         const check = state.canPlaceActiveItem(hitFloor, gx, gz);
         const previewRot = st ? (st.rot ?? 0) : state.placementRotation;
         room.updateHover(hitFloor, center.x, center.z, check.ok, previewRot);
+        const actionVerb = check.isSwap ? "Tukar/Upgrade" : "Pasang";
         setPrompt(
           check.ok
-            ? `[Klik] Pasang ${ITEM_CATALOG[heldItem].label}  |  [R] Putar  |  [G] Drop`
+            ? `[Klik] ${actionVerb} ${ITEM_CATALOG[heldItem].label}  |  [R] Putar  |  [G] Drop`
             : `${check.reason}  |  [G] Drop`,
         );
         if (feedbackTimer <= 0) {
           inspectEl.textContent = check.ok
-            ? `Siap pasang ${ITEM_CATALOG[heldItem].label} (${previewRot * 90}°)`
+            ? `Siap ${actionVerb.toLowerCase()} ${ITEM_CATALOG[heldItem].label} (${previewRot * 90}°)`
             : check.reason!;
         }
       } else {
         room.hideHover();
-        const session = state.occupiedStations.get(key);
+        const sessions = state.occupiedStations.get(key) ?? [];
+        const activeList = sessions.filter((s) => s.isSeated);
         if (state.isReservedCell(hitFloor, gx, gz)) {
           setPrompt(null);
           if (feedbackTimer <= 0)
@@ -661,17 +696,20 @@ function updateTarget(delta: number) {
             inspectEl.textContent =
               "Slot Kosong — Beli perangkat di Komputer OP";
           }
-        } else if (session && session.isSeated) {
+        } else if (activeList.length > 0) {
           setPrompt(null);
           if (feedbackTimer <= 0) {
-            inspectEl.textContent = `Dipakai: ${session.activityLabel} (Sisa ${session.remaining}d • Tagihan $${session.bill})`;
+            const desc = activeList
+              .map((s) => `${s.activityLabel} (${s.remaining}d • $${s.bill})`)
+              .join(" + ");
+            inspectEl.textContent = `Dipakai: ${desc}`;
           }
         } else if (state.isOperational(st)) {
           setPrompt("[R] Putar Setup  |  [F] Lepas Komponen");
           if (feedbackTimer <= 0) {
             const bonus = state.getStationBonus(key);
-            const bonusText = bonus > 0 ? ` — Bonus Fasilitas: +$${bonus}` : "";
-            inspectEl.textContent = `PC Siap Pakai (${(st.rot ?? 0) * 90}°)${bonusText}`;
+            const summary = state.getStationSummaryLabel(st);
+            inspectEl.textContent = `${summary} Siap Pakai (${(st.rot ?? 0) * 90}°) — Bonus Tarif: +$${bonus}`;
           }
         } else {
           const missing = state.getMissingItems(st).join(", ");
@@ -689,7 +727,7 @@ function updateTarget(delta: number) {
   setPrompt(state.getActiveHandItem() ? "[R] Putar  |  [G] Drop Barang" : null);
   if (feedbackTimer <= 0) {
     inspectEl.textContent =
-      "Arahkan crosshair ke Meja OP, paket, atau slot meja...";
+      "Arahkan crosshair ke Meja OP, paket, atau slot lantai...";
   }
 }
 
@@ -733,10 +771,22 @@ function handlePrimaryAction() {
   if (hoveredCell) {
     const item = state.getActiveHandItem();
     if (!item) return;
-    if (
-      state.placeActiveItem(hoveredCell.floor, hoveredCell.gx, hoveredCell.gz)
-    ) {
-      showFeedback(`Terpasang: ${ITEM_CATALOG[item].label}`);
+    const drop = getFrontDropPoint();
+    const res = state.placeActiveItem(
+      hoveredCell.floor,
+      hoveredCell.gx,
+      hoveredCell.gz,
+      drop.x,
+      drop.z,
+    );
+    if (res.ok) {
+      if (res.swappedItem) {
+        showFeedback(
+          `Upgrade ke ${ITEM_CATALOG[item].label} (melepas ${ITEM_CATALOG[res.swappedItem].label})`,
+        );
+      } else {
+        showFeedback(`Terpasang: ${ITEM_CATALOG[item].label}`);
+      }
     } else {
       const check = state.canPlaceActiveItem(
         hoveredCell.floor,
@@ -756,9 +806,7 @@ window.addEventListener("keydown", (e) => {
   sound.unlock();
 
   if (sceneMgr.isComputerMode) {
-    if (e.code === "Escape") {
-      closeOpComputer();
-    }
+    if (e.code === "Escape") closeOpComputer();
     return;
   }
 

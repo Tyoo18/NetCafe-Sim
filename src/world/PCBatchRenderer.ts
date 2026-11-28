@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import {
-  type ComponentType,
   GameState,
+  type ItemId,
   type ScreenActivityType,
 } from "../core/GameState";
 
@@ -11,30 +11,22 @@ const ACTIVITY_TYPES: ScreenActivityType[] = [
   "thesis",
   "coding",
   "browsing",
+  "console_play",
+  "arcade_play",
 ];
+
+interface PoolEntry {
+  mesh: THREE.InstancedMesh;
+  count: number;
+}
 
 export class PCBatchRenderer {
   private readonly max = 100;
-  private meshes: Record<ComponentType, THREE.InstancedMesh>;
-
-  // Sub-mesh detail low-poly tambahan (tetap InstancedMesh agar draw calls rendah)
-  private deskLegMesh: THREE.InstancedMesh;
-  private deskDividerMesh: THREE.InstancedMesh;
-  private deskMatMesh: THREE.InstancedMesh;
-
-  private chairBackMesh: THREE.InstancedMesh;
-  private chairStemMesh: THREE.InstancedMesh;
-  private chairBaseMesh: THREE.InstancedMesh;
-
-  private pcFrontMesh: THREE.InstancedMesh;
-  private monitorStandMesh: THREE.InstancedMesh;
-  private monitorBaseMesh: THREE.InstancedMesh;
-
-  private headsetStandMesh: THREE.InstancedMesh;
-  private headsetCupMesh: THREE.InstancedMesh;
-  private fanBaseMesh: THREE.InstancedMesh;
+  private scene: THREE.Scene;
+  private pools = new Map<string, PoolEntry>();
 
   private standbyScreenMesh: THREE.InstancedMesh;
+  private tvStandbyMesh: THREE.InstancedMesh;
   private activityScreenMeshes: Record<ScreenActivityType, THREE.InstancedMesh>;
   private activityTextures: Record<ScreenActivityType, THREE.CanvasTexture>;
   private warningMesh: THREE.InstancedMesh;
@@ -43,133 +35,544 @@ export class PCBatchRenderer {
   private screenFrame = 0;
 
   constructor(scene: THREE.Scene) {
-    const woodTex = this.createWoodDeskTexture();
-    const dividerTex = this.createDividerTexture();
-    const chairTex = this.createChairFabricTexture();
-    const pcSideTex = this.createPCSideTexture();
-    const pcFrontTex = this.createPCFrontTexture();
-    const keyboardTex = this.createKeyboardTexture();
-    const mouseTex = this.createMouseTexture();
-    const fanTex = this.createFanGrillTexture();
+    this.scene = scene;
+    this.dummy.rotation.order = "YXZ";
 
-    const steelMat = new THREE.MeshLambertMaterial({ color: "#1e293b" });
-    const matteDarkMat = new THREE.MeshLambertMaterial({ color: "#18181b" });
+    const steelDark = new THREE.MeshLambertMaterial({ color: "#1e293b" });
+    const steelLight = new THREE.MeshLambertMaterial({ color: "#71717a" });
+    const matteBlack = new THREE.MeshLambertMaterial({ color: "#18181b" });
+    const beigeRetro = new THREE.MeshLambertMaterial({ color: "#d6d3d1" });
+    const rgbCyan = new THREE.MeshBasicMaterial({ color: "#22d3ee" });
+    const rgbAmber = new THREE.MeshBasicMaterial({ color: "#f59e0b" });
+    const rgbPurple = new THREE.MeshBasicMaterial({ color: "#c084fc" });
 
-    // 1. Komponen Utama (8 tipe)
-    this.meshes = {
-      desk: new THREE.InstancedMesh(
-        new THREE.BoxGeometry(1.56, 0.07, 0.84),
-        new THREE.MeshLambertMaterial({ map: woodTex }),
-        this.max,
-      ),
-      chair: new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.5, 0.09, 0.48),
-        new THREE.MeshLambertMaterial({ map: chairTex }),
-        this.max,
-      ),
-      pc: new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.24, 0.48, 0.46),
-        new THREE.MeshLambertMaterial({ map: pcSideTex }),
-        this.max,
-      ),
-      monitor: new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.76, 0.45, 0.045),
-        matteDarkMat,
-        this.max,
-      ),
-      keyboard: new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.44, 0.026, 0.16),
-        new THREE.MeshLambertMaterial({ map: keyboardTex }),
-        this.max,
-      ),
-      mouse: new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.08, 0.028, 0.12),
-        new THREE.MeshLambertMaterial({ map: mouseTex }),
-        this.max,
-      ),
-      headset: new THREE.InstancedMesh(
-        new THREE.TorusGeometry(0.085, 0.018, 6, 12, Math.PI),
-        new THREE.MeshLambertMaterial({ color: "#27272a" }),
-        this.max,
-      ),
-      fan: new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.11, 0.11, 0.055, 14),
-        new THREE.MeshLambertMaterial({ map: fanTex }),
-        this.max,
-      ),
-    };
-
-    // 2. Sub-part Detail Meja (4 kaki besi, sekat bilik warnet, deskmat)
-    this.deskLegMesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.06, 0.72, 0.06),
-      steelMat,
-      this.max * 4,
-    );
-    this.deskDividerMesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.045, 0.52, 0.82),
-      new THREE.MeshLambertMaterial({ map: dividerTex }),
+    // ==================== 1. MEJA PC (3 TIER) ====================
+    // Tier 1: Meja Kayu Jadul tipis
+    this.registerPool(
+      "desk_t1_top",
+      new THREE.BoxGeometry(1.42, 0.05, 0.76),
+      new THREE.MeshLambertMaterial({
+        map: this.createWoodDeskTexture("#92400e", "#78350f"),
+      }),
       this.max,
     );
-    this.deskMatMesh = new THREE.InstancedMesh(
+    this.registerPool(
+      "desk_t1_leg",
+      new THREE.BoxGeometry(0.045, 0.72, 0.045),
+      steelLight,
+      this.max * 4,
+    );
+
+    // Tier 2: Meja Bilik Pro (HPL gelap + sekat + deskmat)
+    this.registerPool(
+      "desk_t2_top",
+      new THREE.BoxGeometry(1.56, 0.07, 0.84),
+      new THREE.MeshLambertMaterial({
+        map: this.createWoodDeskTexture("#574131", "#3f2e22"),
+      }),
+      this.max,
+    );
+    this.registerPool(
+      "desk_t2_leg",
+      new THREE.BoxGeometry(0.06, 0.72, 0.06),
+      steelDark,
+      this.max * 4,
+    );
+    this.registerPool(
+      "desk_t2_div",
+      new THREE.BoxGeometry(0.045, 0.52, 0.82),
+      new THREE.MeshLambertMaterial({ map: this.createDividerTexture() }),
+      this.max,
+    );
+    this.registerPool(
+      "desk_t2_mat",
       new THREE.BoxGeometry(0.68, 0.01, 0.28),
       new THREE.MeshLambertMaterial({ color: "#111827" }),
       this.max,
     );
 
-    // 3. Sub-part Detail Kursi (sandaran, tiang hidrolik, kaki bintang)
-    this.chairBackMesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.48, 0.56, 0.085),
-      new THREE.MeshLambertMaterial({ map: chairTex }),
+    // Tier 3: Meja Gaming RGB Lebar
+    this.registerPool(
+      "desk_t3_top",
+      new THREE.BoxGeometry(1.74, 0.075, 0.9),
+      new THREE.MeshLambertMaterial({ color: "#18181b" }),
       this.max,
     );
-    this.chairStemMesh = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.035, 0.04, 0.38, 8),
-      steelMat,
+    this.registerPool(
+      "desk_t3_led",
+      new THREE.BoxGeometry(1.75, 0.022, 0.91),
+      rgbCyan,
       this.max,
     );
-    this.chairBaseMesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.44, 0.045, 0.44),
-      steelMat,
+    this.registerPool(
+      "desk_t3_leg",
+      new THREE.BoxGeometry(0.08, 0.72, 0.14),
+      steelDark,
+      this.max * 4,
+    );
+    this.registerPool(
+      "desk_t3_mat",
+      new THREE.BoxGeometry(0.96, 0.012, 0.34),
+      new THREE.MeshLambertMaterial({ color: "#0f172a" }),
       this.max,
     );
 
-    // 4. Sub-part Detail PC, Monitor, Headset & Kipas
-    this.pcFrontMesh = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(0.22, 0.46),
-      new THREE.MeshBasicMaterial({ map: pcFrontTex }),
+    // ==================== 2. KURSI PC (3 TIER) ====================
+    // Tier 1: Kursi Plastik Biasa
+    const plasticBlue = new THREE.MeshLambertMaterial({ color: "#2563eb" });
+    this.registerPool(
+      "chair_t1_seat",
+      new THREE.BoxGeometry(0.42, 0.05, 0.4),
+      plasticBlue,
       this.max,
     );
-    this.monitorStandMesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.09, 0.22, 0.05),
-      steelMat,
+    this.registerPool(
+      "chair_t1_back",
+      new THREE.BoxGeometry(0.4, 0.26, 0.045),
+      plasticBlue,
       this.max,
     );
-    this.monitorBaseMesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.26, 0.022, 0.17),
-      steelMat,
+    this.registerPool(
+      "chair_t1_leg",
+      new THREE.BoxGeometry(0.035, 0.42, 0.035),
+      steelLight,
+      this.max * 4,
+    );
+
+    // Tier 2: Kursi Office Jaring
+    const meshGrey = new THREE.MeshLambertMaterial({ color: "#334155" });
+    this.registerPool(
+      "chair_t2_seat",
+      new THREE.BoxGeometry(0.48, 0.08, 0.46),
+      matteBlack,
       this.max,
     );
-    this.headsetStandMesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.05, 0.25, 0.05),
-      steelMat,
+    this.registerPool(
+      "chair_t2_back",
+      new THREE.BoxGeometry(0.46, 0.5, 0.065),
+      meshGrey,
       this.max,
     );
-    this.headsetCupMesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.04, 0.085, 0.075),
-      new THREE.MeshLambertMaterial({ color: "#f59e0b" }),
+    this.registerPool(
+      "chair_t2_arm",
+      new THREE.BoxGeometry(0.045, 0.18, 0.24),
+      steelDark,
       this.max * 2,
     );
-    this.fanBaseMesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.12, 0.035, 0.12),
-      steelMat,
+
+    // Tier 3: Kursi Gaming Racing
+    const gamingMat = new THREE.MeshLambertMaterial({
+      map: this.createChairFabricTexture(),
+    });
+    this.registerPool(
+      "chair_t3_seat",
+      new THREE.BoxGeometry(0.54, 0.1, 0.52),
+      gamingMat,
+      this.max,
+    );
+    this.registerPool(
+      "chair_t3_back",
+      new THREE.BoxGeometry(0.52, 0.68, 0.095),
+      gamingMat,
+      this.max,
+    );
+    this.registerPool(
+      "chair_t3_pillow",
+      new THREE.BoxGeometry(0.24, 0.11, 0.06),
+      rgbAmber,
+      this.max,
+    );
+    this.registerPool(
+      "chair_t3_arm",
+      new THREE.BoxGeometry(0.06, 0.22, 0.28),
+      matteBlack,
+      this.max * 2,
+    );
+
+    // Shared hydraulic stem & star base for T2 & T3 chairs
+    this.registerPool(
+      "chair_stem",
+      new THREE.CylinderGeometry(0.035, 0.04, 0.38, 8),
+      steelDark,
+      this.max,
+    );
+    this.registerPool(
+      "chair_base",
+      new THREE.BoxGeometry(0.46, 0.045, 0.46),
+      steelDark,
       this.max,
     );
 
-    // 5. Layar Standby & Layar Aktivitas Pelanggan
-    const standbyTex = this.createStandbyTexture();
+    // ==================== 3. PC CASE (3 TIER) ====================
+    // Tier 1: PC Kentang Office Putih/Abu
+    this.registerPool(
+      "pc_t1_body",
+      new THREE.BoxGeometry(0.21, 0.44, 0.42),
+      beigeRetro,
+      this.max,
+    );
+    this.registerPool(
+      "pc_t1_front",
+      new THREE.PlaneGeometry(0.19, 0.42),
+      new THREE.MeshBasicMaterial({ map: this.createRetroPCFrontTex() }),
+      this.max,
+    );
+
+    // Tier 2: PC Proper Tempered Glass + Amber LED
+    this.registerPool(
+      "pc_t2_body",
+      new THREE.BoxGeometry(0.24, 0.48, 0.46),
+      new THREE.MeshLambertMaterial({
+        map: this.createPCSideTexture("#f59e0b"),
+      }),
+      this.max,
+    );
+    this.registerPool(
+      "pc_t2_front",
+      new THREE.PlaneGeometry(0.22, 0.46),
+      new THREE.MeshBasicMaterial({
+        map: this.createPCFrontTexture("#f59e0b"),
+      }),
+      this.max,
+    );
+
+    // Tier 3: PC Sultan Full RGB + AIO Watercooling
+    this.registerPool(
+      "pc_t3_body",
+      new THREE.BoxGeometry(0.27, 0.54, 0.5),
+      new THREE.MeshLambertMaterial({
+        map: this.createPCSideTexture("#22d3ee"),
+      }),
+      this.max,
+    );
+    this.registerPool(
+      "pc_t3_front",
+      new THREE.PlaneGeometry(0.25, 0.52),
+      new THREE.MeshBasicMaterial({
+        map: this.createPCFrontTexture("#c084fc"),
+      }),
+      this.max,
+    );
+    this.registerPool(
+      "pc_t3_rgb",
+      new THREE.BoxGeometry(0.28, 0.025, 0.51),
+      rgbCyan,
+      this.max,
+    );
+
+    // ==================== 4. MONITOR (3 TIER) ====================
+    // Tier 1: Monitor Kotak 4:3 bezel tebal
+    this.registerPool(
+      "mon_t1_body",
+      new THREE.BoxGeometry(0.56, 0.44, 0.09),
+      new THREE.MeshLambertMaterial({ color: "#57534e" }),
+      this.max,
+    );
+    // Tier 2: Monitor 24" 1080p
+    this.registerPool(
+      "mon_t2_body",
+      new THREE.BoxGeometry(0.76, 0.45, 0.045),
+      matteBlack,
+      this.max,
+    );
+    // Tier 3: Monitor Ultrawide 34" + Sayap Miring + LED Belakang
+    this.registerPool(
+      "mon_t3_body",
+      new THREE.BoxGeometry(1.06, 0.46, 0.045),
+      matteBlack,
+      this.max,
+    );
+    this.registerPool(
+      "mon_t3_led",
+      new THREE.BoxGeometry(0.84, 0.04, 0.02),
+      rgbCyan,
+      this.max,
+    );
+
+    this.registerPool(
+      "mon_stand",
+      new THREE.BoxGeometry(0.09, 0.22, 0.05),
+      steelDark,
+      this.max,
+    );
+    this.registerPool(
+      "mon_base",
+      new THREE.BoxGeometry(0.28, 0.022, 0.18),
+      steelDark,
+      this.max,
+    );
+
+    // ==================== 5. KEYBOARD, MOUSE & AKSESORIS ====================
+    this.registerPool(
+      "kb_t1",
+      new THREE.BoxGeometry(0.44, 0.026, 0.16),
+      beigeRetro,
+      this.max,
+    );
+    this.registerPool(
+      "kb_t2",
+      new THREE.BoxGeometry(0.44, 0.028, 0.16),
+      new THREE.MeshLambertMaterial({
+        map: this.createKeyboardTexture("#f59e0b"),
+      }),
+      this.max,
+    );
+    this.registerPool(
+      "kb_t3",
+      new THREE.BoxGeometry(0.4, 0.03, 0.15),
+      new THREE.MeshLambertMaterial({
+        map: this.createKeyboardTexture("#22d3ee"),
+      }),
+      this.max,
+    );
+
+    this.registerPool(
+      "ms_t1",
+      new THREE.BoxGeometry(0.075, 0.028, 0.115),
+      beigeRetro,
+      this.max,
+    );
+    this.registerPool(
+      "ms_t2",
+      new THREE.BoxGeometry(0.08, 0.03, 0.12),
+      new THREE.MeshLambertMaterial({
+        map: this.createMouseTexture("#f59e0b"),
+      }),
+      this.max,
+    );
+    this.registerPool(
+      "ms_t3",
+      new THREE.BoxGeometry(0.078, 0.03, 0.12),
+      new THREE.MeshLambertMaterial({
+        map: this.createMouseTexture("#22d3ee"),
+      }),
+      this.max,
+    );
+
+    this.registerPool(
+      "headset_band",
+      new THREE.TorusGeometry(0.085, 0.018, 6, 12, Math.PI),
+      new THREE.MeshLambertMaterial({ color: "#27272a" }),
+      this.max,
+    );
+    this.registerPool(
+      "headset_stand",
+      new THREE.BoxGeometry(0.05, 0.25, 0.05),
+      steelDark,
+      this.max,
+    );
+    this.registerPool(
+      "headset_cup",
+      new THREE.BoxGeometry(0.04, 0.085, 0.075),
+      rgbAmber,
+      this.max * 2,
+    );
+
+    this.registerPool(
+      "fan_cage",
+      new THREE.CylinderGeometry(0.11, 0.11, 0.055, 14),
+      new THREE.MeshLambertMaterial({ map: this.createFanGrillTexture() }),
+      this.max,
+    );
+    this.registerPool(
+      "fan_base",
+      new THREE.BoxGeometry(0.12, 0.035, 0.12),
+      steelDark,
+      this.max,
+    );
+
+    // ==================== 6. CONSOLE SETUP (MEJA TV, TV, PS2-5, SOFA) ====================
+    this.registerPool(
+      "tv_stand_body",
+      new THREE.BoxGeometry(1.64, 0.42, 0.48),
+      new THREE.MeshLambertMaterial({
+        map: this.createWoodDeskTexture("#4b382a", "#291d15"),
+      }),
+      this.max,
+    );
+    this.registerPool(
+      "tv_stand_leg",
+      new THREE.BoxGeometry(0.08, 0.08, 0.42),
+      steelDark,
+      this.max * 2,
+    );
+
+    // TV Kecil 32" & TV Besar 55"
+    this.registerPool(
+      "tv_small_body",
+      new THREE.BoxGeometry(0.86, 0.52, 0.06),
+      matteBlack,
+      this.max,
+    );
+    this.registerPool(
+      "tv_large_body",
+      new THREE.BoxGeometry(1.38, 0.78, 0.065),
+      matteBlack,
+      this.max,
+    );
+    this.registerPool(
+      "tv_large_ambi",
+      new THREE.BoxGeometry(1.42, 0.82, 0.02),
+      rgbAmber,
+      this.max,
+    );
+
+    // PlayStation 2, 3, 4, 5
+    this.registerPool(
+      "ps2_body",
+      new THREE.BoxGeometry(0.24, 0.08, 0.3),
+      matteBlack,
+      this.max,
+    );
+    this.registerPool(
+      "ps2_stripe",
+      new THREE.BoxGeometry(0.245, 0.015, 0.28),
+      new THREE.MeshBasicMaterial({ color: "#2563eb" }),
+      this.max,
+    );
+    this.registerPool(
+      "ps3_body",
+      new THREE.BoxGeometry(0.29, 0.095, 0.29),
+      new THREE.MeshLambertMaterial({ color: "#27272a" }),
+      this.max,
+    );
+    this.registerPool(
+      "ps4_body",
+      new THREE.BoxGeometry(0.28, 0.065, 0.31),
+      matteBlack,
+      this.max,
+    );
+    this.registerPool(
+      "ps4_led",
+      new THREE.BoxGeometry(0.015, 0.012, 0.3),
+      rgbCyan,
+      this.max,
+    );
+    this.registerPool(
+      "ps5_shell",
+      new THREE.BoxGeometry(0.12, 0.38, 0.27),
+      new THREE.MeshLambertMaterial({ color: "#f8fafc" }),
+      this.max,
+    );
+    this.registerPool(
+      "ps5_core",
+      new THREE.BoxGeometry(0.075, 0.36, 0.25),
+      matteBlack,
+      this.max,
+    );
+    this.registerPool(
+      "ps5_led",
+      new THREE.BoxGeometry(0.085, 0.3, 0.015),
+      rgbCyan,
+      this.max,
+    );
+
+    // Sofa Single (1P) & Sofa Double (2P)
+    const sofaSingleMat = new THREE.MeshLambertMaterial({ color: "#b45309" });
+    const sofaDoubleMat = new THREE.MeshLambertMaterial({ color: "#991b1b" });
+    this.registerPool(
+      "sofa_1_seat",
+      new THREE.BoxGeometry(0.82, 0.26, 0.68),
+      sofaSingleMat,
+      this.max,
+    );
+    this.registerPool(
+      "sofa_1_back",
+      new THREE.BoxGeometry(0.82, 0.44, 0.16),
+      sofaSingleMat,
+      this.max,
+    );
+    this.registerPool(
+      "sofa_2_seat",
+      new THREE.BoxGeometry(1.52, 0.26, 0.68),
+      sofaDoubleMat,
+      this.max,
+    );
+    this.registerPool(
+      "sofa_2_back",
+      new THREE.BoxGeometry(1.52, 0.44, 0.16),
+      sofaDoubleMat,
+      this.max,
+    );
+    this.registerPool(
+      "sofa_2_arm",
+      new THREE.BoxGeometry(0.14, 0.38, 0.68),
+      sofaDoubleMat,
+      this.max * 2,
+    );
+
+    // ==================== 7. MESIN ARCADE SATUAN ====================
+    const arcadeColors: Record<
+      "arcade_classic" | "arcade_fighter" | "arcade_rhythm",
+      { body: string; marquee: string; title: string }
+    > = {
+      arcade_classic: {
+        body: "#1d4ed8",
+        marquee: "#facc15",
+        title: "METAL SLUG X",
+      },
+      arcade_fighter: {
+        body: "#dc2626",
+        marquee: "#f97316",
+        title: "TEKKEN TAG",
+      },
+      arcade_rhythm: {
+        body: "#4c1d95",
+        marquee: "#22d3ee",
+        title: "BEAT MANIA",
+      },
+    };
+
+    (
+      Object.keys(arcadeColors) as Array<
+        "arcade_classic" | "arcade_fighter" | "arcade_rhythm"
+      >
+    ).forEach((arcId) => {
+      const cfg = arcadeColors[arcId];
+      this.registerPool(
+        `${arcId}_body`,
+        new THREE.BoxGeometry(0.78, 1.88, 0.72),
+        new THREE.MeshLambertMaterial({ color: cfg.body }),
+        this.max,
+      );
+      this.registerPool(
+        `${arcId}_marquee`,
+        new THREE.PlaneGeometry(0.7, 0.22),
+        new THREE.MeshBasicMaterial({
+          map: this.createArcadeMarqueeTex(cfg.title, cfg.marquee),
+        }),
+        this.max,
+      );
+    });
+
+    this.registerPool(
+      "arcade_deck",
+      new THREE.BoxGeometry(0.82, 0.1, 0.34),
+      matteBlack,
+      this.max,
+    );
+    this.registerPool(
+      "arcade_stick",
+      new THREE.CylinderGeometry(0.015, 0.015, 0.08, 6),
+      rgbAmber,
+      this.max * 2,
+    );
+    this.registerPool(
+      "arcade_btn",
+      new THREE.BoxGeometry(0.18, 0.025, 0.1),
+      rgbPurple,
+      this.max,
+    );
+
+    // ==================== 8. LAYAR MONITOR / TV / ARCADE ====================
     this.standbyScreenMesh = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(0.7, 0.39),
-      new THREE.MeshBasicMaterial({ map: standbyTex }),
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: this.createStandbyTexture() }),
+      this.max,
+    );
+    this.tvStandbyMesh = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: this.createConsoleDashboardTex() }),
       this.max,
     );
 
@@ -179,6 +582,8 @@ export class PCBatchRenderer {
       thesis: this.createActivitySheet("thesis"),
       coding: this.createActivitySheet("coding"),
       browsing: this.createActivitySheet("browsing"),
+      console_play: this.createActivitySheet("console_play"),
+      arcade_play: this.createActivitySheet("arcade_play"),
     };
 
     this.activityScreenMeshes = {} as Record<
@@ -187,7 +592,7 @@ export class PCBatchRenderer {
     >;
     for (const act of ACTIVITY_TYPES) {
       const m = new THREE.InstancedMesh(
-        new THREE.PlaneGeometry(0.7, 0.39),
+        new THREE.PlaneGeometry(1, 1),
         new THREE.MeshBasicMaterial({ map: this.activityTextures[act] }),
         this.max,
       );
@@ -202,28 +607,22 @@ export class PCBatchRenderer {
       this.max,
     );
 
-    const allInstanced = [
-      ...Object.values(this.meshes),
-      this.deskLegMesh,
-      this.deskDividerMesh,
-      this.deskMatMesh,
-      this.chairBackMesh,
-      this.chairStemMesh,
-      this.chairBaseMesh,
-      this.pcFrontMesh,
-      this.monitorStandMesh,
-      this.monitorBaseMesh,
-      this.headsetStandMesh,
-      this.headsetCupMesh,
-      this.fanBaseMesh,
-      this.standbyScreenMesh,
-      this.warningMesh,
-    ];
+    this.standbyScreenMesh.count = 0;
+    this.tvStandbyMesh.count = 0;
+    this.warningMesh.count = 0;
+    scene.add(this.standbyScreenMesh, this.tvStandbyMesh, this.warningMesh);
+  }
 
-    allInstanced.forEach((m) => {
-      m.count = 0;
-      scene.add(m);
-    });
+  private registerPool(
+    key: string,
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    maxCount: number,
+  ) {
+    const mesh = new THREE.InstancedMesh(geo, mat, maxCount);
+    mesh.count = 0;
+    this.scene.add(mesh);
+    this.pools.set(key, { mesh, count: 0 });
   }
 
   private makePixelTex(
@@ -243,24 +642,18 @@ export class PCBatchRenderer {
     return tex;
   }
 
-  private createWoodDeskTexture(): THREE.CanvasTexture {
+  private createWoodDeskTexture(
+    cMain: string,
+    cStripe: string,
+  ): THREE.CanvasTexture {
     return this.makePixelTex(64, 64, (ctx) => {
-      ctx.fillStyle = "#4b382a";
+      ctx.fillStyle = cMain;
       ctx.fillRect(0, 0, 64, 64);
-
-      // Papan serat kayu horizontal ala meja warnet HPL
       for (let y = 0; y < 64; y += 4) {
-        ctx.fillStyle = y % 8 === 0 ? "#574131" : "#3f2e22";
+        ctx.fillStyle = y % 8 === 0 ? cMain : cStripe;
         ctx.fillRect(0, y, 64, 2);
       }
-      // Garis serat halus
-      ctx.fillStyle = "#634b39";
-      ctx.fillRect(6, 10, 22, 1);
-      ctx.fillRect(34, 26, 24, 1);
-      ctx.fillRect(12, 46, 28, 1);
-
-      // Lis pinggir gelap
-      ctx.strokeStyle = "#291d15";
+      ctx.strokeStyle = "#1c1917";
       ctx.lineWidth = 2;
       ctx.strokeRect(1, 1, 62, 62);
     });
@@ -270,11 +663,6 @@ export class PCBatchRenderer {
     return this.makePixelTex(64, 64, (ctx) => {
       ctx.fillStyle = "#1f2937";
       ctx.fillRect(0, 0, 64, 64);
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(2, 2, 60, 60);
-
-      // Strip aksen industrial amber di atas sekat
       ctx.fillStyle = "#d97706";
       ctx.fillRect(4, 6, 56, 4);
       ctx.fillStyle = "#334155";
@@ -284,101 +672,75 @@ export class PCBatchRenderer {
 
   private createChairFabricTexture(): THREE.CanvasTexture {
     return this.makePixelTex(64, 64, (ctx) => {
-      ctx.fillStyle = "#1e293b";
+      ctx.fillStyle = "#18181b";
       ctx.fillRect(0, 0, 64, 64);
-
-      // Lis samping merah-oranye khas kursi warnet
       ctx.fillStyle = "#dc2626";
-      ctx.fillRect(0, 0, 8, 64);
-      ctx.fillRect(56, 0, 8, 64);
-
-      // Jahitan kotak-kotak di tengah
-      ctx.strokeStyle = "#334155";
+      ctx.fillRect(0, 0, 9, 64);
+      ctx.fillRect(55, 0, 9, 64);
+      ctx.strokeStyle = "#3f3f46";
       ctx.lineWidth = 2;
-      for (let y = 8; y < 60; y += 12) {
-        ctx.strokeRect(12, y, 40, 10);
-      }
+      for (let y = 8; y < 60; y += 12) ctx.strokeRect(13, y, 38, 10);
     });
   }
 
-  private createPCSideTexture(): THREE.CanvasTexture {
+  private createRetroPCFrontTex(): THREE.CanvasTexture {
+    return this.makePixelTex(64, 64, (ctx) => {
+      ctx.fillStyle = "#d6d3d1";
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.fillStyle = "#a8a29e";
+      ctx.fillRect(10, 6, 44, 7);
+      ctx.fillRect(10, 16, 44, 7);
+      ctx.fillStyle = "#22c55e";
+      ctx.fillRect(14, 30, 5, 4);
+      ctx.fillStyle = "#78716c";
+      for (let y = 42; y < 58; y += 4) ctx.fillRect(12, y, 40, 2);
+    });
+  }
+
+  private createPCSideTexture(accent: string): THREE.CanvasTexture {
     return this.makePixelTex(64, 64, (ctx) => {
       ctx.fillStyle = "#18181b";
       ctx.fillRect(0, 0, 64, 64);
-
-      // Kaca samping tempered glass gelap
       ctx.fillStyle = "#0f172a";
       ctx.fillRect(8, 8, 48, 48);
-      ctx.strokeStyle = "#3f3f46";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(8, 8, 48, 48);
-
-      // Siluet motherboard, CPU cooler & GPU di dalam casing
       ctx.fillStyle = "#27272a";
       ctx.fillRect(12, 12, 26, 30);
-      ctx.fillStyle = "#f59e0b";
-      ctx.fillRect(20, 18, 10, 10); // Cooler ring
-      ctx.fillStyle = "#38bdf8";
-      ctx.fillRect(12, 34, 34, 4); // GPU LED strip
-      ctx.fillStyle = "#09090b";
-      ctx.fillRect(10, 46, 44, 8); // PSU shroud
+      ctx.fillStyle = accent;
+      ctx.fillRect(20, 18, 10, 10);
+      ctx.fillRect(12, 34, 34, 4);
     });
   }
 
-  private createPCFrontTexture(): THREE.CanvasTexture {
+  private createPCFrontTexture(accent: string): THREE.CanvasTexture {
     return this.makePixelTex(64, 64, (ctx) => {
       ctx.fillStyle = "#141416";
       ctx.fillRect(0, 0, 64, 64);
-
-      // Tombol power & port USB atas
-      ctx.fillStyle = "#3f3f46";
-      ctx.fillRect(10, 4, 44, 6);
-      ctx.fillStyle = "#22c55e";
-      ctx.fillRect(14, 6, 4, 2);
-
-      // 2 Kipas intake depan dengan ring LED amber
-      for (const cy of [24, 46]) {
-        ctx.fillStyle = "#09090b";
-        ctx.fillRect(14, cy - 9, 36, 18);
-        ctx.strokeStyle = "#f59e0b";
+      for (const cy of [18, 36, 52]) {
+        ctx.strokeStyle = accent;
         ctx.lineWidth = 2;
-        ctx.strokeRect(15, cy - 8, 34, 16);
-        ctx.fillStyle = "#27272a";
-        ctx.fillRect(28, cy - 3, 8, 6);
+        ctx.strokeRect(15, cy - 6, 34, 12);
       }
     });
   }
 
-  private createKeyboardTexture(): THREE.CanvasTexture {
+  private createKeyboardTexture(accent: string): THREE.CanvasTexture {
     return this.makePixelTex(64, 32, (ctx) => {
       ctx.fillStyle = "#18181b";
       ctx.fillRect(0, 0, 64, 32);
-
-      // Baris keycaps mekanikal
       for (let r = 0; r < 4; r++) {
         for (let c = 0; c < 14; c++) {
-          const isAccent =
-            (r === 0 && c === 0) ||
-            (r === 1 && c === 2) ||
-            (r === 2 && c >= 1 && c <= 3);
-          ctx.fillStyle = isAccent ? "#f59e0b" : "#d4d4d8";
+          ctx.fillStyle = r === 0 && c === 0 ? accent : "#d4d4d8";
           ctx.fillRect(3 + c * 4, 4 + r * 6, 3, 4);
         }
       }
-      // Spacebar
-      ctx.fillStyle = "#a1a1aa";
-      ctx.fillRect(18, 22, 24, 4);
     });
   }
 
-  private createMouseTexture(): THREE.CanvasTexture {
+  private createMouseTexture(accent: string): THREE.CanvasTexture {
     return this.makePixelTex(32, 32, (ctx) => {
       ctx.fillStyle = "#18181b";
       ctx.fillRect(0, 0, 32, 32);
-      ctx.fillStyle = "#27272a";
-      ctx.fillRect(4, 2, 24, 28);
-      // Scroll wheel & garis LED
-      ctx.fillStyle = "#f59e0b";
+      ctx.fillStyle = accent;
       ctx.fillRect(14, 5, 4, 7);
       ctx.fillRect(6, 18, 20, 2);
     });
@@ -388,16 +750,27 @@ export class PCBatchRenderer {
     return this.makePixelTex(64, 64, (ctx) => {
       ctx.fillStyle = "#0e7490";
       ctx.fillRect(0, 0, 64, 64);
-      ctx.fillStyle = "#164e63";
-      ctx.fillRect(8, 8, 48, 48);
-      // Baling-baling kipas & ring jaring
       ctx.fillStyle = "#67e8f9";
       ctx.fillRect(28, 10, 8, 44);
       ctx.fillRect(10, 28, 44, 8);
-      ctx.strokeStyle = "#ecfeff";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(12, 12, 40, 40);
-      ctx.strokeRect(22, 22, 20, 20);
+    });
+  }
+
+  private createArcadeMarqueeTex(
+    title: string,
+    bg: string,
+  ): THREE.CanvasTexture {
+    return this.makePixelTex(128, 32, (ctx) => {
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 128, 32);
+      ctx.strokeStyle = "#09090b";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(2, 2, 124, 28);
+      ctx.fillStyle = "#09090b";
+      ctx.font = "bold 13px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(title, 64, 16);
     });
   }
 
@@ -405,23 +778,28 @@ export class PCBatchRenderer {
     return this.makePixelTex(64, 64, (ctx) => {
       ctx.fillStyle = "#0f172a";
       ctx.fillRect(0, 0, 64, 64);
-
       ctx.fillStyle = "#1e293b";
       ctx.fillRect(0, 56, 64, 8);
       ctx.fillStyle = "#d97706";
       ctx.fillRect(2, 58, 10, 4);
-
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(14, 18, 36, 26);
       ctx.fillStyle = "#38bdf8";
       ctx.fillRect(14, 18, 36, 5);
-      ctx.fillStyle = "#94a3b8";
-      ctx.fillRect(18, 28, 28, 4);
-      ctx.fillRect(18, 35, 20, 4);
     });
   }
 
-  // Sprite sheet 256x64 (4 frame animasi 64x64) untuk tiap aktivitas berbeda
+  private createConsoleDashboardTex(): THREE.CanvasTexture {
+    return this.makePixelTex(64, 64, (ctx) => {
+      ctx.fillStyle = "#1e3a8a";
+      ctx.fillRect(0, 0, 64, 64);
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = i === 0 ? "#38bdf8" : "#1d4ed8";
+        ctx.fillRect(8 + i * 13, 22, 10, 10);
+      }
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(8, 38, 32, 3);
+    });
+  }
+
   private createActivitySheet(type: ScreenActivityType): THREE.CanvasTexture {
     const c = document.createElement("canvas");
     c.width = 256;
@@ -430,106 +808,65 @@ export class PCBatchRenderer {
 
     for (let f = 0; f < 4; f++) {
       const ox = f * 64;
-
       if (type === "game_fps") {
         ctx.fillStyle = "#1e1b4b";
         ctx.fillRect(ox, 0, 64, 34);
         ctx.fillStyle = "#312e81";
         ctx.fillRect(ox, 34, 64, 30);
-
         const shift = (f % 2 === 0 ? -4 : 4) + f * 2;
         ctx.fillStyle = "#ef4444";
         ctx.fillRect(ox + 22 + shift, 22, 10, 14);
-        ctx.fillStyle = "#facc15";
-        ctx.fillRect(ox + 25 + shift, 25, 4, 4);
-
-        if (f === 1 || f === 3) {
-          ctx.fillStyle = "#38bdf8";
-          ctx.fillRect(ox + 28, 32, 8, 16);
-        }
-
-        ctx.fillStyle = "#09090b";
-        ctx.fillRect(ox, 54, 64, 10);
         ctx.fillStyle = "#22c55e";
         ctx.fillRect(ox + 4, 57, 22 - f * 2, 4);
-        ctx.fillStyle = "#3b82f6";
-        ctx.fillRect(ox + 34, 57, 24, 4);
       } else if (type === "game_race") {
         ctx.fillStyle = "#0284c7";
         ctx.fillRect(ox, 0, 64, 24);
-        ctx.fillStyle = "#15803d";
-        ctx.fillRect(ox, 24, 64, 40);
         ctx.fillStyle = "#27272a";
         ctx.fillRect(ox + 12, 24, 40, 40);
-
-        ctx.fillStyle = "#facc15";
-        for (let y = 26 + (f % 2) * 6; y < 62; y += 12) {
-          ctx.fillRect(ox + 31, y, 2, 5);
-        }
-
-        const carX = ox + 24 + (f === 2 ? 6 : f === 3 ? -4 : 0);
         ctx.fillStyle = "#ef4444";
-        ctx.fillRect(carX, 46, 14, 10);
-        ctx.fillStyle = "#fef08a";
-        ctx.fillRect(carX + 2, 53, 3, 2);
-        ctx.fillRect(carX + 9, 53, 3, 2);
+        ctx.fillRect(ox + 24 + (f % 2) * 5, 46, 14, 10);
       } else if (type === "thesis") {
-        ctx.fillStyle = "#cbd5e1";
+        ctx.fillStyle = "#ffffff";
         ctx.fillRect(ox, 0, 64, 64);
         ctx.fillStyle = "#1d4ed8";
         ctx.fillRect(ox, 0, 64, 9);
-        ctx.fillStyle = "#e2e8f0";
-        ctx.fillRect(ox, 9, 64, 6);
-
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(ox + 10, 17, 44, 45);
-
-        ctx.fillStyle = "#334155";
-        ctx.fillRect(ox + 18, 21, 28, 3);
         ctx.fillStyle = "#64748b";
-        const lineCount = 3 + f;
-        for (let l = 0; l < lineCount; l++) {
-          const w = l === lineCount - 1 ? 14 + (f % 2) * 8 : 34;
-          ctx.fillRect(ox + 14, 28 + l * 5, w, 2);
-        }
-        if (f % 2 === 0) {
-          ctx.fillStyle = "#0f172a";
-          ctx.fillRect(ox + 29, 28 + (lineCount - 1) * 5, 2, 3);
+        for (let l = 0; l < 4 + (f % 2); l++) {
+          ctx.fillRect(ox + 10, 18 + l * 7, 40, 3);
         }
       } else if (type === "coding") {
         ctx.fillStyle = "#09090b";
         ctx.fillRect(ox, 0, 64, 64);
-        ctx.fillStyle = "#18181b";
-        ctx.fillRect(ox, 0, 14, 64);
-        ctx.fillStyle = "#27272a";
-        ctx.fillRect(ox + 14, 0, 50, 7);
-
-        const colors = ["#38bdf8", "#fbbf24", "#4ade80", "#c084fc", "#f87171"];
+        const colors = ["#38bdf8", "#fbbf24", "#4ade80", "#c084fc"];
         for (let l = 0; l < 7; l++) {
-          const indent = (l % 3) * 4;
-          const len = 14 + ((l + f) % 4) * 6;
           ctx.fillStyle = colors[(l + f) % colors.length];
-          ctx.fillRect(ox + 18 + indent, 12 + l * 6, len, 2);
+          ctx.fillRect(ox + 10 + (l % 3) * 4, 10 + l * 7, 24, 3);
         }
-
-        ctx.fillStyle = "#14532d";
-        ctx.fillRect(ox + 14, 54, 50, 10);
-        ctx.fillStyle = "#4ade80";
-        ctx.fillRect(ox + 18, 58, 18 + f * 4, 2);
+      } else if (type === "console_play") {
+        // Split-screen / bola / fighting di TV Console
+        ctx.fillStyle = "#15803d";
+        ctx.fillRect(ox, 0, 64, 64);
+        ctx.strokeStyle = "#ffffff";
+        ctx.strokeRect(ox + 6, 6, 52, 52);
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(ox + 16 + f * 6, 26, 6, 6);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(ox + 42 - f * 4, 32, 6, 6);
+      } else if (type === "arcade_play") {
+        ctx.fillStyle = "#09090b";
+        ctx.fillRect(ox, 0, 64, 64);
+        ctx.fillStyle = "#f97316";
+        ctx.fillRect(ox + 10 + f * 3, 24, 12, 16);
+        ctx.fillStyle = "#22d3ee";
+        ctx.fillRect(ox + 38 - f * 3, 24, 12, 16);
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(ox + 8, 6, 20, 4);
+        ctx.fillRect(ox + 36, 6, 20, 4);
       } else {
         ctx.fillStyle = "#f1f5f9";
         ctx.fillRect(ox, 0, 64, 64);
-        ctx.fillStyle = "#334155";
-        ctx.fillRect(ox, 0, 64, 10);
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(ox + 10, 3, 44, 4);
-
-        const scrollY = (f % 2) * 4;
         ctx.fillStyle = "#f97316";
-        ctx.fillRect(ox + 6, 14 - scrollY, 52, 16);
-        ctx.fillStyle = "#cbd5e1";
-        ctx.fillRect(ox + 6, 34 - scrollY, 24, 22);
-        ctx.fillRect(ox + 34, 34 - scrollY, 24, 22);
+        ctx.fillRect(ox + 6, 14 - (f % 2) * 4, 52, 16);
       }
     }
 
@@ -551,189 +888,358 @@ export class PCBatchRenderer {
   }
 
   public sync(state: GameState) {
-    const counts: Record<ComponentType, number> = {
-      desk: 0,
-      chair: 0,
-      pc: 0,
-      monitor: 0,
-      keyboard: 0,
-      mouse: 0,
-      headset: 0,
-      fan: 0,
-    };
+    this.pools.forEach((p) => {
+      p.count = 0;
+    });
+
     const actCounts: Record<ScreenActivityType, number> = {
       game_fps: 0,
       game_race: 0,
       thesis: 0,
       coding: 0,
       browsing: 0,
+      console_play: 0,
+      arcade_play: 0,
     };
 
-    let legCount = 0;
-    let cupCount = 0;
     let standbyCount = 0;
+    let tvStandbyCount = 0;
     let warningCount = 0;
-
-    this.dummy.rotation.order = "YXZ";
 
     state.stations.forEach((st, key) => {
       const rot = st.rot ?? 0;
       const rotAngle = rot * (Math.PI / 2);
-      const p = st.parts;
-      const operational = state.isOperational(st);
-      const session = state.occupiedStations.get(key);
-
       const floorY = (st.floor ?? 0) * state.floorHeight;
-      const setPartMatrix = (
+      const operational = state.isOperational(st);
+      const sessions = state.occupiedStations.get(key) ?? [];
+      const activeSession = sessions.find((s) => s.isSeated);
+
+      const push = (
+        poolKey: string,
+        lx: number,
+        ly: number,
+        lz: number,
+        rx = 0,
+        ry = 0,
+        sx = 1,
+        sy = 1,
+        sz = 1,
+      ) => {
+        const entry = this.pools.get(poolKey);
+        if (!entry || entry.count >= entry.mesh.instanceMatrix.count) return;
+        const pos = state.localToStationWorld(st.gx, st.gz, rot, lx, lz);
+        this.dummy.position.set(pos.x, floorY + ly, pos.z);
+        this.dummy.rotation.set(rx, rotAngle + ry, 0);
+        this.dummy.scale.set(sx, sy, sz);
+        this.dummy.updateMatrix();
+        entry.mesh.setMatrixAt(entry.count++, this.dummy.matrix);
+      };
+
+      const placeScreen = (
         mesh: THREE.InstancedMesh,
         idx: number,
         lx: number,
         ly: number,
         lz: number,
-        extraRx = 0,
-        extraRy = 0,
+        w: number,
+        h: number,
+        rx = 0,
       ) => {
         const pos = state.localToStationWorld(st.gx, st.gz, rot, lx, lz);
         this.dummy.position.set(pos.x, floorY + ly, pos.z);
-        this.dummy.rotation.set(extraRx, rotAngle + extraRy, 0);
+        this.dummy.rotation.set(rx, rotAngle, 0);
+        this.dummy.scale.set(w, h, 1);
         this.dummy.updateMatrix();
         mesh.setMatrixAt(idx, this.dummy.matrix);
       };
 
-      if (p.desk) {
-        const idx = counts.desk++;
-        setPartMatrix(this.meshes.desk, idx, 0, 0.75, -0.35);
-        setPartMatrix(this.deskDividerMesh, idx, -0.75, 1.01, -0.35);
-        setPartMatrix(this.deskMatMesh, idx, -0.02, 0.79, -0.22);
+      // ==================== RENDER ARCADE ====================
+      if (st.kind === "arcade") {
+        const arcId = st.parts.arcade;
+        if (arcId) {
+          push(`${arcId}_body`, 0, 0.94, -0.22);
+          push(`${arcId}_marquee`, 0, 1.72, 0.145);
+          push("arcade_deck", 0, 0.98, 0.22, 0.14);
+          push("arcade_stick", -0.18, 1.05, 0.22);
+          push("arcade_stick", 0.12, 1.05, 0.22);
+          push("arcade_btn", -0.04, 1.03, 0.24, 0.14);
 
-        for (const [lx, lz] of [
-          [-0.71, -0.71],
-          [0.71, -0.71],
-          [-0.71, 0.01],
-          [0.71, 0.01],
-        ]) {
-          setPartMatrix(this.deskLegMesh, legCount++, lx, 0.36, lz);
+          if (activeSession) {
+            const m = this.activityScreenMeshes.arcade_play;
+            placeScreen(
+              m,
+              actCounts.arcade_play++,
+              0,
+              1.34,
+              0.155,
+              0.62,
+              0.44,
+              -0.22,
+            );
+          } else {
+            placeScreen(
+              this.standbyScreenMesh,
+              standbyCount++,
+              0,
+              1.34,
+              0.155,
+              0.62,
+              0.44,
+              -0.22,
+            );
+          }
+        }
+        return;
+      }
+
+      // ==================== RENDER CONSOLE SETUP ====================
+      if (st.kind === "console") {
+        const p = st.parts;
+        if (p.tv_stand) {
+          push("tv_stand_body", 0, 0.25, -0.64);
+          push("tv_stand_leg", -0.72, 0.04, -0.64);
+          push("tv_stand_leg", 0.72, 0.04, -0.64);
+        }
+
+        if (p.tv === "tv_small") {
+          push("tv_small_body", -0.18, 0.76, -0.66);
+          push("mon_stand", -0.18, 0.5, -0.67);
+          push("mon_base", -0.18, 0.47, -0.66);
+        } else if (p.tv === "tv_large") {
+          push("tv_large_body", -0.14, 0.89, -0.66);
+          push("tv_large_ambi", -0.14, 0.89, -0.695);
+          push("mon_stand", -0.14, 0.5, -0.67);
+          push("mon_base", -0.14, 0.47, -0.66);
+        }
+
+        if (p.console === "ps2") {
+          push("ps2_body", 0.56, 0.5, -0.6);
+          push("ps2_stripe", 0.56, 0.52, -0.6);
+        } else if (p.console === "ps3") {
+          push("ps3_body", 0.56, 0.51, -0.6);
+        } else if (p.console === "ps4") {
+          push("ps4_body", 0.56, 0.495, -0.6);
+          push("ps4_led", 0.56, 0.525, -0.6);
+        } else if (p.console === "ps5") {
+          push("ps5_shell", 0.58, 0.65, -0.6);
+          push("ps5_core", 0.58, 0.65, -0.6);
+          push("ps5_led", 0.58, 0.65, -0.465);
+        }
+
+        if (p.sofa === "sofa_single") {
+          push("sofa_1_seat", 0, 0.13, 0.46);
+          push("sofa_1_back", 0, 0.36, 0.72);
+        } else if (p.sofa === "sofa_double") {
+          push("sofa_2_seat", 0, 0.13, 0.46);
+          push("sofa_2_back", 0, 0.36, 0.72);
+          push("sofa_2_arm", -0.76, 0.19, 0.46);
+          push("sofa_2_arm", 0.76, 0.19, 0.46);
+        }
+
+        if (operational && p.tv) {
+          const isLarge = p.tv === "tv_large";
+          const sx = isLarge ? -0.14 : -0.18;
+          const sy = isLarge ? 0.89 : 0.76;
+          const sw = isLarge ? 1.3 : 0.8;
+          const sh = isLarge ? 0.71 : 0.46;
+
+          if (activeSession) {
+            const m = this.activityScreenMeshes.console_play;
+            placeScreen(m, actCounts.console_play++, sx, sy, -0.625, sw, sh);
+          } else {
+            placeScreen(
+              this.tvStandbyMesh,
+              tvStandbyCount++,
+              sx,
+              sy,
+              -0.625,
+              sw,
+              sh,
+            );
+          }
+        } else {
+          placeScreen(this.warningMesh, warningCount++, 0, 1.45, -0.45, 1, 1);
+        }
+        return;
+      }
+
+      // ==================== RENDER PC SETUP (3 TIER) ====================
+      const p = st.parts;
+      const deskTier: ItemId = p.desk ?? "desk_t2";
+
+      if (p.desk) {
+        if (deskTier === "desk_t1") {
+          push("desk_t1_top", 0, 0.745, -0.35);
+          for (const [lx, lz] of [
+            [-0.65, -0.68],
+            [0.65, -0.68],
+            [-0.65, -0.02],
+            [0.65, -0.02],
+          ]) {
+            push("desk_t1_leg", lx, 0.36, lz);
+          }
+        } else if (deskTier === "desk_t3") {
+          push("desk_t3_top", 0, 0.75, -0.35);
+          push("desk_t3_led", 0, 0.73, -0.35);
+          push("desk_t3_mat", -0.04, 0.794, -0.2);
+          for (const [lx, lz] of [
+            [-0.78, -0.7],
+            [0.78, -0.7],
+            [-0.78, 0.0],
+            [0.78, 0.0],
+          ]) {
+            push("desk_t3_leg", lx, 0.36, lz);
+          }
+        } else {
+          push("desk_t2_top", 0, 0.75, -0.35);
+          push("desk_t2_div", -0.75, 1.01, -0.35);
+          push("desk_t2_mat", -0.02, 0.79, -0.22);
+          for (const [lx, lz] of [
+            [-0.71, -0.71],
+            [0.71, -0.71],
+            [-0.71, 0.01],
+            [0.71, 0.01],
+          ]) {
+            push("desk_t2_leg", lx, 0.36, lz);
+          }
         }
       }
 
-      if (p.chair) {
-        const idx = counts.chair++;
-        setPartMatrix(this.meshes.chair, idx, -0.1, 0.45, 0.35);
-        setPartMatrix(this.chairBackMesh, idx, -0.1, 0.76, 0.56, -0.12, 0);
-        setPartMatrix(this.chairStemMesh, idx, -0.1, 0.22, 0.35);
-        setPartMatrix(this.chairBaseMesh, idx, -0.1, 0.03, 0.35);
+      if (p.chair === "chair_t1") {
+        push("chair_t1_seat", -0.1, 0.43, 0.35);
+        push("chair_t1_back", -0.1, 0.58, 0.53);
+        for (const [ox, oz] of [
+          [-0.17, 0.19],
+          [0.17, 0.19],
+          [-0.17, 0.51],
+          [0.17, 0.51],
+        ]) {
+          push("chair_t1_leg", -0.1 + ox, 0.21, oz);
+        }
+      } else if (p.chair === "chair_t2") {
+        push("chair_t2_seat", -0.1, 0.45, 0.35);
+        push("chair_t2_back", -0.1, 0.74, 0.56, -0.1);
+        push("chair_t2_arm", -0.33, 0.56, 0.35);
+        push("chair_t2_arm", 0.13, 0.56, 0.35);
+        push("chair_stem", -0.1, 0.22, 0.35);
+        push("chair_base", -0.1, 0.03, 0.35);
+      } else if (p.chair === "chair_t3") {
+        push("chair_t3_seat", -0.1, 0.46, 0.35);
+        push("chair_t3_back", -0.1, 0.82, 0.57, -0.14);
+        push("chair_t3_pillow", -0.1, 1.04, 0.52, -0.14);
+        push("chair_t3_arm", -0.36, 0.58, 0.35);
+        push("chair_t3_arm", 0.16, 0.58, 0.35);
+        push("chair_stem", -0.1, 0.22, 0.35);
+        push("chair_base", -0.1, 0.03, 0.35);
       }
 
-      if (p.pc) {
-        const idx = counts.pc++;
-        setPartMatrix(this.meshes.pc, idx, 0.55, 1.03, -0.35);
-        setPartMatrix(this.pcFrontMesh, idx, 0.55, 1.03, -0.118);
+      if (p.pc === "pc_t1") {
+        push("pc_t1_body", 0.54, 1.0, -0.35);
+        push("pc_t1_front", 0.54, 1.0, -0.138);
+      } else if (p.pc === "pc_t2") {
+        push("pc_t2_body", 0.55, 1.03, -0.35);
+        push("pc_t2_front", 0.55, 1.03, -0.118);
+      } else if (p.pc === "pc_t3") {
+        push("pc_t3_body", 0.58, 1.06, -0.35);
+        push("pc_t3_front", 0.58, 1.06, -0.098);
+        push("pc_t3_rgb", 0.58, 1.34, -0.35);
       }
 
-      if (p.monitor) {
-        const idx = counts.monitor++;
-        setPartMatrix(this.meshes.monitor, idx, -0.1, 1.13, -0.52);
-        setPartMatrix(this.monitorStandMesh, idx, -0.1, 0.9, -0.54);
-        setPartMatrix(this.monitorBaseMesh, idx, -0.1, 0.796, -0.51);
+      let screenW = 0.7;
+      let screenH = 0.39;
+      let screenZ = -0.495;
+      if (p.monitor === "monitor_t1") {
+        push("mon_t1_body", -0.1, 1.12, -0.52);
+        push("mon_stand", -0.1, 0.9, -0.54);
+        push("mon_base", -0.1, 0.796, -0.51);
+        screenW = 0.46;
+        screenH = 0.36;
+        screenZ = -0.472;
+      } else if (p.monitor === "monitor_t2") {
+        push("mon_t2_body", -0.1, 1.13, -0.52);
+        push("mon_stand", -0.1, 0.9, -0.54);
+        push("mon_base", -0.1, 0.796, -0.51);
+      } else if (p.monitor === "monitor_t3") {
+        push("mon_t3_body", -0.12, 1.14, -0.52);
+        push("mon_t3_led", -0.12, 1.14, -0.546);
+        push("mon_stand", -0.12, 0.9, -0.54);
+        push("mon_base", -0.12, 0.796, -0.51);
+        screenW = 0.98;
+        screenH = 0.4;
       }
 
-      if (p.keyboard) {
-        setPartMatrix(
-          this.meshes.keyboard,
-          counts.keyboard++,
-          -0.15,
-          0.808,
-          -0.22,
-        );
-      }
+      if (p.keyboard === "keyboard_t1") push("kb_t1", -0.15, 0.805, -0.22);
+      else if (p.keyboard === "keyboard_t2") push("kb_t2", -0.15, 0.808, -0.22);
+      else if (p.keyboard === "keyboard_t3") push("kb_t3", -0.15, 0.81, -0.22);
 
-      if (p.mouse) {
-        setPartMatrix(this.meshes.mouse, counts.mouse++, 0.2, 0.809, -0.22);
-      }
+      if (p.mouse === "mouse_t1") push("ms_t1", 0.2, 0.806, -0.22);
+      else if (p.mouse === "mouse_t2") push("ms_t2", 0.2, 0.809, -0.22);
+      else if (p.mouse === "mouse_t3") push("ms_t3", 0.2, 0.81, -0.22);
 
       if (p.headset) {
-        const idx = counts.headset++;
-        setPartMatrix(this.headsetStandMesh, idx, -0.62, 0.91, -0.25);
-        setPartMatrix(this.meshes.headset, idx, -0.62, 1.02, -0.25);
-        setPartMatrix(this.headsetCupMesh, cupCount++, -0.7, 0.99, -0.25);
-        setPartMatrix(this.headsetCupMesh, cupCount++, -0.54, 0.99, -0.25);
+        push("headset_stand", -0.62, 0.91, -0.25);
+        push("headset_band", -0.62, 1.02, -0.25);
+        push("headset_cup", -0.7, 0.99, -0.25);
+        push("headset_cup", -0.54, 0.99, -0.25);
       }
 
       if (p.fan) {
-        const idx = counts.fan++;
-        setPartMatrix(this.fanBaseMesh, idx, -0.62, 0.802, -0.52);
-        setPartMatrix(
-          this.meshes.fan,
-          idx,
-          -0.62,
-          0.92,
-          -0.52,
-          Math.PI / 2,
-          0.35,
-        );
+        push("fan_base", -0.62, 0.802, -0.52);
+        push("fan_cage", -0.62, 0.92, -0.52, Math.PI / 2, 0.35);
       }
 
       if (operational) {
-        if (session && session.isSeated) {
-          const actMesh = this.activityScreenMeshes[session.activity];
-          setPartMatrix(
+        const monX = p.monitor === "monitor_t3" ? -0.12 : -0.1;
+        if (activeSession) {
+          const actMesh = this.activityScreenMeshes[activeSession.activity];
+          placeScreen(
             actMesh,
-            actCounts[session.activity]++,
-            -0.1,
+            actCounts[activeSession.activity]++,
+            monX,
             1.13,
-            -0.495,
+            screenZ,
+            screenW,
+            screenH,
           );
         } else {
-          setPartMatrix(
+          placeScreen(
             this.standbyScreenMesh,
             standbyCount++,
-            -0.1,
+            monX,
             1.13,
-            -0.495,
+            screenZ,
+            screenW,
+            screenH,
           );
         }
       } else {
-        setPartMatrix(this.warningMesh, warningCount++, 0, 1.68, -0.35);
+        placeScreen(this.warningMesh, warningCount++, 0, 1.68, -0.35, 1, 1);
       }
     });
 
-    (Object.keys(this.meshes) as ComponentType[]).forEach((key) => {
-      const m = this.meshes[key];
-      m.count = counts[key];
-      m.instanceMatrix.needsUpdate = true;
-      m.computeBoundingSphere();
+    this.pools.forEach((p) => {
+      p.mesh.count = p.count;
+      p.mesh.instanceMatrix.needsUpdate = true;
+      if (p.count > 0) p.mesh.computeBoundingSphere();
     });
-
-    const syncExtra = (m: THREE.InstancedMesh, c: number) => {
-      m.count = c;
-      m.instanceMatrix.needsUpdate = true;
-      m.computeBoundingSphere();
-    };
-
-    syncExtra(this.deskLegMesh, legCount);
-    syncExtra(this.deskDividerMesh, counts.desk);
-    syncExtra(this.deskMatMesh, counts.desk);
-
-    syncExtra(this.chairBackMesh, counts.chair);
-    syncExtra(this.chairStemMesh, counts.chair);
-    syncExtra(this.chairBaseMesh, counts.chair);
-
-    syncExtra(this.pcFrontMesh, counts.pc);
-    syncExtra(this.monitorStandMesh, counts.monitor);
-    syncExtra(this.monitorBaseMesh, counts.monitor);
-
-    syncExtra(this.headsetStandMesh, counts.headset);
-    syncExtra(this.headsetCupMesh, cupCount);
-    syncExtra(this.fanBaseMesh, counts.fan);
 
     for (const act of ACTIVITY_TYPES) {
       const m = this.activityScreenMeshes[act];
       m.count = actCounts[act];
       m.instanceMatrix.needsUpdate = true;
-      m.computeBoundingSphere();
+      if (m.count > 0) m.computeBoundingSphere();
     }
 
-    syncExtra(this.standbyScreenMesh, standbyCount);
-    syncExtra(this.warningMesh, warningCount);
+    this.standbyScreenMesh.count = standbyCount;
+    this.standbyScreenMesh.instanceMatrix.needsUpdate = true;
+    if (standbyCount > 0) this.standbyScreenMesh.computeBoundingSphere();
+
+    this.tvStandbyMesh.count = tvStandbyCount;
+    this.tvStandbyMesh.instanceMatrix.needsUpdate = true;
+    if (tvStandbyCount > 0) this.tvStandbyMesh.computeBoundingSphere();
+
+    this.warningMesh.count = warningCount;
+    this.warningMesh.instanceMatrix.needsUpdate = true;
+    if (warningCount > 0) this.warningMesh.computeBoundingSphere();
   }
 }

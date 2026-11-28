@@ -1,24 +1,13 @@
 import * as THREE from "three";
 import {
-  type ComponentType,
+  ALL_ITEM_IDS,
   GameState,
   type GroundItem,
   ITEM_CATALOG,
+  type ItemId,
   type ParcelBox,
-  SMALL_ITEMS,
 } from "../core/GameState";
 import { getSurfaceHeight } from "./RoomBuilder";
-
-const ALL_TYPES: ComponentType[] = [
-  "desk",
-  "chair",
-  "pc",
-  "monitor",
-  "keyboard",
-  "mouse",
-  "headset",
-  "fan",
-];
 
 export class HandAndBoxRenderer {
   private readonly maxBoxes = 50;
@@ -26,26 +15,16 @@ export class HandAndBoxRenderer {
 
   public boxMesh: THREE.InstancedMesh;
   private tapeMesh: THREE.InstancedMesh;
-  private boxLabelMeshes: Record<ComponentType, THREE.InstancedMesh>;
+  private boxLabelMeshes = new Map<ItemId, THREE.InstancedMesh>();
 
-  private groundMeshes: Record<ComponentType, THREE.InstancedMesh>;
-  private groundIndexToItem: Record<ComponentType, GroundItem[]> = {
-    desk: [],
-    chair: [],
-    pc: [],
-    monitor: [],
-    keyboard: [],
-    mouse: [],
-    headset: [],
-    fan: [],
-  };
+  private groundMeshes = new Map<ItemId, THREE.InstancedMesh>();
+  private groundIndexToItem = new Map<ItemId, GroundItem[]>();
 
   private dummy = new THREE.Object3D();
   private handRoot: THREE.Group;
-  private handModels: Record<ComponentType, THREE.Object3D>;
+  private handModels = new Map<ItemId, THREE.Object3D>();
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-    // 1. Kardus Paket bertekstur karton piksel 64x64 + lakban
     this.boxMesh = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.56, 0.44, 0.56),
       new THREE.MeshLambertMaterial({ map: this.createCardboardTexture() }),
@@ -60,101 +39,211 @@ export class HandAndBoxRenderer {
     this.tapeMesh.count = 0;
     scene.add(this.boxMesh, this.tapeMesh);
 
-    // 2. Stiker Label Nama Isi Box (sisi depan & belakang tiap kardus)
-    this.boxLabelMeshes = {} as Record<ComponentType, THREE.InstancedMesh>;
     const labelGeo = new THREE.PlaneGeometry(0.46, 0.22);
-    ALL_TYPES.forEach((type) => {
-      const tex = this.createBoxLabelTexture(type);
-      const mat = new THREE.MeshBasicMaterial({ map: tex });
-      const inst = new THREE.InstancedMesh(labelGeo, mat, this.maxBoxes * 2);
+    for (const id of ALL_ITEM_IDS) {
+      const tex = this.createBoxLabelTexture(id);
+      const inst = new THREE.InstancedMesh(
+        labelGeo,
+        new THREE.MeshBasicMaterial({ map: tex }),
+        this.maxBoxes * 2,
+      );
       inst.count = 0;
-      this.boxLabelMeshes[type] = inst;
+      this.boxLabelMeshes.set(id, inst);
       scene.add(inst);
-    });
 
-    // 3. Barang Tergeletak di Lantai / Teras (Ground Items bertekstur 64x64)
-    this.groundMeshes = {
-      desk: new THREE.InstancedMesh(
-        new THREE.BoxGeometry(1.35, 0.08, 0.75),
-        new THREE.MeshLambertMaterial({ map: this.createWoodTexture() }),
-        this.maxGround,
-      ),
-      chair: new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.52, 0.52, 0.52),
-        new THREE.MeshLambertMaterial({ map: this.createChairTexture() }),
-        this.maxGround,
-      ),
-      pc: new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.24, 0.48, 0.46),
-        new THREE.MeshLambertMaterial({ map: this.createPCTexture() }),
-        this.maxGround,
-      ),
-      monitor: new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.72, 0.44, 0.06),
-        new THREE.MeshLambertMaterial({ color: "#18181b" }),
-        this.maxGround,
-      ),
-      keyboard: new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.46, 0.035, 0.18),
-        new THREE.MeshLambertMaterial({ map: this.createKeyboardTexture() }),
-        this.maxGround,
-      ),
-      mouse: new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.11, 0.04, 0.16),
-        new THREE.MeshLambertMaterial({ color: "#18181b" }),
-        this.maxGround,
-      ),
-      headset: new THREE.InstancedMesh(
-        new THREE.TorusGeometry(0.12, 0.028, 8, 16, Math.PI),
-        new THREE.MeshLambertMaterial({ color: "#f59e0b" }),
-        this.maxGround,
-      ),
-      fan: new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.13, 0.13, 0.07, 16),
-        new THREE.MeshLambertMaterial({ map: this.createFanTexture() }),
-        this.maxGround,
-      ),
-    };
+      const gMesh = this.createGroundMeshForItem(id);
+      gMesh.count = 0;
+      this.groundMeshes.set(id, gMesh);
+      this.groundIndexToItem.set(id, []);
+      scene.add(gMesh);
+    }
 
-    ALL_TYPES.forEach((type) => {
-      const m = this.groundMeshes[type];
-      m.count = 0;
-      scene.add(m);
-    });
-
-    // 4. Viewmodel Item Low-Poly Multi-Part di Tangan
     this.handRoot = new THREE.Group();
     this.handRoot.position.set(0.42, -0.34, -0.68);
     this.handRoot.rotation.set(0.12, -0.35, 0.05);
     camera.add(this.handRoot);
 
-    this.handModels = {
-      desk: this.buildDeskViewmodel(),
-      chair: this.buildChairViewmodel(),
-      pc: this.buildPCViewmodel(),
-      monitor: this.buildMonitorViewmodel(),
-      keyboard: this.buildKeyboardViewmodel(),
-      mouse: this.buildMouseViewmodel(),
-      headset: this.buildHeadsetViewmodel(),
-      fan: this.buildFanViewmodel(),
-    };
-
-    ALL_TYPES.forEach((k) => {
-      this.handModels[k].visible = false;
-      this.handRoot.add(this.handModels[k]);
-    });
+    for (const id of ALL_ITEM_IDS) {
+      const vm = this.buildViewmodel(id);
+      vm.visible = false;
+      this.handModels.set(id, vm);
+      this.handRoot.add(vm);
+    }
   }
 
-  private makeTex(
-    w: number,
-    h: number,
-    draw: (ctx: CanvasRenderingContext2D) => void,
-  ): THREE.CanvasTexture {
+  private getItemColor(id: ItemId): string {
+    if (id.endsWith("_t1") || id === "tv_small" || id === "arcade_classic") {
+      return id.startsWith("chair")
+        ? "#2563eb"
+        : id.startsWith("desk")
+          ? "#92400e"
+          : id === "arcade_classic"
+            ? "#1d4ed8"
+            : "#a8a29e";
+    }
+    if (id.endsWith("_t3") || id === "ps5" || id === "arcade_rhythm") {
+      return id === "ps5"
+        ? "#f8fafc"
+        : id === "arcade_rhythm"
+          ? "#4c1d95"
+          : "#09090b";
+    }
+    if (id === "sofa_single") return "#b45309";
+    if (id === "sofa_double" || id === "arcade_fighter") return "#dc2626";
+    if (id === "tv_stand") return "#4b382a";
+    if (id === "headset") return "#f59e0b";
+    if (id === "fan") return "#0e7490";
+    return "#18181b";
+  }
+
+  private createGroundMeshForItem(id: ItemId): THREE.InstancedMesh {
+    const cat = ITEM_CATALOG[id].category;
+    const mat = new THREE.MeshLambertMaterial({
+      color: this.getItemColor(id),
+    });
+
+    let geo: THREE.BufferGeometry;
+    switch (cat) {
+      case "desk":
+      case "tv_stand":
+        geo = new THREE.BoxGeometry(1.3, 0.08, 0.72);
+        break;
+      case "chair":
+        geo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+        break;
+      case "sofa":
+        geo = new THREE.BoxGeometry(
+          id === "sofa_double" ? 1.3 : 0.75,
+          0.42,
+          0.62,
+        );
+        break;
+      case "pc":
+        geo = new THREE.BoxGeometry(0.24, 0.48, 0.46);
+        break;
+      case "monitor":
+      case "tv":
+        geo = new THREE.BoxGeometry(
+          id === "monitor_t3" || id === "tv_large" ? 1.05 : 0.72,
+          0.46,
+          0.06,
+        );
+        break;
+      case "console":
+        geo = new THREE.BoxGeometry(0.32, 0.1, 0.32);
+        break;
+      case "arcade":
+        geo = new THREE.BoxGeometry(0.75, 1.65, 0.68);
+        break;
+      case "keyboard":
+        geo = new THREE.BoxGeometry(0.46, 0.035, 0.18);
+        break;
+      case "mouse":
+        geo = new THREE.BoxGeometry(0.11, 0.04, 0.16);
+        break;
+      case "headset":
+        geo = new THREE.TorusGeometry(0.12, 0.028, 8, 16, Math.PI);
+        break;
+      case "fan":
+        geo = new THREE.CylinderGeometry(0.13, 0.13, 0.07, 16);
+        break;
+    }
+
+    return new THREE.InstancedMesh(geo, mat, this.maxGround);
+  }
+
+  private buildViewmodel(id: ItemId): THREE.Object3D {
+    const cat = ITEM_CATALOG[id].category;
+    const col = this.getItemColor(id);
+    const mat = new THREE.MeshLambertMaterial({ color: col });
+    const g = new THREE.Group();
+
+    if (cat === "desk" || cat === "tv_stand") {
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.28), mat));
+    } else if (cat === "chair" || cat === "sofa") {
+      const seat = new THREE.Mesh(
+        new THREE.BoxGeometry(id === "sofa_double" ? 0.42 : 0.25, 0.08, 0.22),
+        mat,
+      );
+      const back = new THREE.Mesh(
+        new THREE.BoxGeometry(id === "sofa_double" ? 0.42 : 0.25, 0.22, 0.05),
+        mat,
+      );
+      back.position.set(0, 0.12, 0.09);
+      g.add(seat, back);
+    } else if (cat === "pc") {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.32), mat);
+      const led = new THREE.Mesh(
+        new THREE.BoxGeometry(0.02, 0.26, 0.01),
+        new THREE.MeshBasicMaterial({
+          color: id === "pc_t3" ? "#22d3ee" : "#f59e0b",
+        }),
+      );
+      led.position.set(-0.06, 0, 0.162);
+      g.add(body, led);
+    } else if (cat === "monitor" || cat === "tv") {
+      const w = id === "monitor_t3" || id === "tv_large" ? 0.56 : 0.42;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, 0.27, 0.03), mat);
+      const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(w - 0.04, 0.23),
+        new THREE.MeshBasicMaterial({ color: "#38bdf8" }),
+      );
+      screen.position.z = 0.017;
+      g.add(body, screen);
+    } else if (cat === "console") {
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(
+          id === "ps5" ? 0.1 : 0.26,
+          id === "ps5" ? 0.32 : 0.08,
+          0.24,
+        ),
+        mat,
+      );
+      const accent = new THREE.Mesh(
+        new THREE.BoxGeometry(0.02, 0.24, 0.25),
+        new THREE.MeshBasicMaterial({ color: "#38bdf8" }),
+      );
+      g.add(body, accent);
+    } else if (cat === "arcade") {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, 0.22), mat);
+      const marquee = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.06, 0.02),
+        new THREE.MeshBasicMaterial({ color: "#facc15" }),
+      );
+      marquee.position.set(0, 0.2, 0.115);
+      g.add(body, marquee);
+    } else if (cat === "keyboard") {
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.025, 0.14), mat));
+    } else if (cat === "mouse") {
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.14), mat));
+    } else if (cat === "headset") {
+      g.add(
+        new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.02, 8, 16, Math.PI), mat),
+      );
+    } else if (cat === "fan") {
+      const cage = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.05, 16),
+        mat,
+      );
+      cage.rotation.x = Math.PI / 2;
+      g.add(cage);
+    }
+
+    return g;
+  }
+
+  private createCardboardTexture(): THREE.CanvasTexture {
     const c = document.createElement("canvas");
-    c.width = w;
-    c.height = h;
+    c.width = 64;
+    c.height = 64;
     const ctx = c.getContext("2d")!;
-    draw(ctx);
+    ctx.fillStyle = "#b88655";
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.strokeStyle = "#8c6137";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(2, 2, 60, 60);
+    ctx.fillStyle = "#a67546";
+    ctx.fillRect(0, 31, 64, 2);
     const tex = new THREE.CanvasTexture(c);
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.NearestFilter;
@@ -162,219 +251,7 @@ export class HandAndBoxRenderer {
     return tex;
   }
 
-  private createCardboardTexture(): THREE.CanvasTexture {
-    return this.makeTex(64, 64, (ctx) => {
-      ctx.fillStyle = "#b88655";
-      ctx.fillRect(0, 0, 64, 64);
-
-      // Serat karton & lipatan pinggir
-      ctx.strokeStyle = "#8c6137";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(2, 2, 60, 60);
-
-      ctx.fillStyle = "#a67546";
-      ctx.fillRect(0, 31, 64, 2);
-
-      // Stamp icon fragile & kode gudang di pojok bawah
-      ctx.fillStyle = "#7c2d12";
-      ctx.fillRect(6, 48, 8, 10);
-      ctx.fillRect(17, 48, 8, 10);
-      ctx.fillStyle = "#451a03";
-      ctx.fillRect(42, 52, 16, 4);
-    });
-  }
-
-  private createWoodTexture(): THREE.CanvasTexture {
-    return this.makeTex(64, 64, (ctx) => {
-      ctx.fillStyle = "#4b382a";
-      ctx.fillRect(0, 0, 64, 64);
-      for (let y = 0; y < 64; y += 4) {
-        ctx.fillStyle = y % 8 === 0 ? "#574131" : "#3f2e22";
-        ctx.fillRect(0, y, 64, 2);
-      }
-    });
-  }
-
-  private createChairTexture(): THREE.CanvasTexture {
-    return this.makeTex(64, 64, (ctx) => {
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(0, 0, 64, 64);
-      ctx.fillStyle = "#dc2626";
-      ctx.fillRect(0, 0, 8, 64);
-      ctx.fillRect(56, 0, 8, 64);
-    });
-  }
-
-  private createPCTexture(): THREE.CanvasTexture {
-    return this.makeTex(64, 64, (ctx) => {
-      ctx.fillStyle = "#18181b";
-      ctx.fillRect(0, 0, 64, 64);
-      ctx.fillStyle = "#0f172a";
-      ctx.fillRect(8, 8, 48, 48);
-      ctx.fillStyle = "#f59e0b";
-      ctx.fillRect(20, 20, 12, 12);
-    });
-  }
-
-  private createKeyboardTexture(): THREE.CanvasTexture {
-    return this.makeTex(64, 32, (ctx) => {
-      ctx.fillStyle = "#18181b";
-      ctx.fillRect(0, 0, 64, 32);
-      for (let r = 0; r < 4; r++) {
-        for (let c = 0; c < 14; c++) {
-          ctx.fillStyle = r === 0 && c === 0 ? "#f59e0b" : "#d4d4d8";
-          ctx.fillRect(3 + c * 4, 4 + r * 6, 3, 4);
-        }
-      }
-    });
-  }
-
-  private createFanTexture(): THREE.CanvasTexture {
-    return this.makeTex(64, 64, (ctx) => {
-      ctx.fillStyle = "#0e7490";
-      ctx.fillRect(0, 0, 64, 64);
-      ctx.fillStyle = "#67e8f9";
-      ctx.fillRect(28, 10, 8, 44);
-      ctx.fillRect(10, 28, 44, 8);
-    });
-  }
-
-  private buildDeskViewmodel(): THREE.Group {
-    const g = new THREE.Group();
-    const top = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.035, 0.28),
-      new THREE.MeshLambertMaterial({ map: this.createWoodTexture() }),
-    );
-    const legMat = new THREE.MeshLambertMaterial({ color: "#1e293b" });
-    for (const [x, z] of [
-      [-0.2, -0.11],
-      [0.2, -0.11],
-      [-0.2, 0.11],
-      [0.2, 0.11],
-    ]) {
-      const leg = new THREE.Mesh(
-        new THREE.BoxGeometry(0.025, 0.18, 0.025),
-        legMat,
-      );
-      leg.position.set(x, -0.1, z);
-      g.add(leg);
-    }
-    g.add(top);
-    return g;
-  }
-
-  private buildChairViewmodel(): THREE.Group {
-    const g = new THREE.Group();
-    const mat = new THREE.MeshLambertMaterial({
-      map: this.createChairTexture(),
-    });
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.24), mat);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.26, 0.045), mat);
-    back.position.set(0, 0.14, 0.1);
-    const stem = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 0.14, 0.05),
-      new THREE.MeshLambertMaterial({ color: "#1e293b" }),
-    );
-    stem.position.set(0, -0.09, 0);
-    g.add(seat, back, stem);
-    return g;
-  }
-
-  private buildPCViewmodel(): THREE.Group {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.34, 0.32),
-      new THREE.MeshLambertMaterial({ map: this.createPCTexture() }),
-    );
-    const led = new THREE.Mesh(
-      new THREE.BoxGeometry(0.02, 0.26, 0.01),
-      new THREE.MeshBasicMaterial({ color: "#f59e0b" }),
-    );
-    led.position.set(-0.06, 0, 0.162);
-    g.add(body, led);
-    return g;
-  }
-
-  private buildMonitorViewmodel(): THREE.Group {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(0.44, 0.27, 0.03),
-      new THREE.MeshLambertMaterial({ color: "#18181b" }),
-    );
-    const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.4, 0.23),
-      new THREE.MeshBasicMaterial({ color: "#38bdf8" }),
-    );
-    screen.position.z = 0.017;
-    const stand = new THREE.Mesh(
-      new THREE.BoxGeometry(0.06, 0.12, 0.03),
-      new THREE.MeshLambertMaterial({ color: "#1e293b" }),
-    );
-    stand.position.set(0, -0.16, -0.01);
-    g.add(body, screen, stand);
-    return g;
-  }
-
-  private buildKeyboardViewmodel(): THREE.Mesh {
-    return new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.025, 0.14),
-      new THREE.MeshLambertMaterial({ map: this.createKeyboardTexture() }),
-    );
-  }
-
-  private buildMouseViewmodel(): THREE.Group {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(0.09, 0.035, 0.14),
-      new THREE.MeshLambertMaterial({ color: "#18181b" }),
-    );
-    const wheel = new THREE.Mesh(
-      new THREE.BoxGeometry(0.018, 0.015, 0.03),
-      new THREE.MeshBasicMaterial({ color: "#f59e0b" }),
-    );
-    wheel.position.set(0, 0.018, -0.03);
-    g.add(body, wheel);
-    return g;
-  }
-
-  private buildHeadsetViewmodel(): THREE.Group {
-    const g = new THREE.Group();
-    const band = new THREE.Mesh(
-      new THREE.TorusGeometry(0.1, 0.02, 8, 16, Math.PI),
-      new THREE.MeshLambertMaterial({ color: "#27272a" }),
-    );
-    const cupMat = new THREE.MeshLambertMaterial({ color: "#f59e0b" });
-    const cupL = new THREE.Mesh(
-      new THREE.BoxGeometry(0.04, 0.08, 0.07),
-      cupMat,
-    );
-    cupL.position.set(-0.095, -0.02, 0);
-    const cupR = new THREE.Mesh(
-      new THREE.BoxGeometry(0.04, 0.08, 0.07),
-      cupMat,
-    );
-    cupR.position.set(0.095, -0.02, 0);
-    g.add(band, cupL, cupR);
-    return g;
-  }
-
-  private buildFanViewmodel(): THREE.Group {
-    const g = new THREE.Group();
-    const cage = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.11, 0.05, 16),
-      new THREE.MeshLambertMaterial({ map: this.createFanTexture() }),
-    );
-    cage.rotation.x = Math.PI / 2;
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 0.03, 0.1),
-      new THREE.MeshLambertMaterial({ color: "#1e293b" }),
-    );
-    base.position.set(0, -0.11, 0);
-    g.add(cage, base);
-    return g;
-  }
-
-  private createBoxLabelTexture(item: ComponentType): THREE.CanvasTexture {
+  private createBoxLabelTexture(item: ItemId): THREE.CanvasTexture {
     const canvas = document.createElement("canvas");
     canvas.width = 256;
     canvas.height = 128;
@@ -382,24 +259,40 @@ export class HandAndBoxRenderer {
 
     ctx.fillStyle = "#f5f0e6";
     ctx.fillRect(0, 0, 256, 128);
-
     ctx.strokeStyle = "#1c1917";
     ctx.lineWidth = 8;
     ctx.strokeRect(4, 4, 248, 120);
 
-    const isSmall = SMALL_ITEMS.has(item);
-    ctx.fillStyle = isSmall ? "#0284c7" : "#d97706";
+    const info = ITEM_CATALOG[item];
+    ctx.fillStyle =
+      info.stationKind === "arcade"
+        ? "#7c3aed"
+        : info.stationKind === "console"
+          ? "#dc2626"
+          : info.isSmall
+            ? "#0284c7"
+            : "#d97706";
     ctx.fillRect(12, 12, 232, 28);
 
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 16px monospace";
+    ctx.font = "bold 15px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(isSmall ? "PAKET ITEM KECIL" : "PAKET BARANG BESAR", 128, 26);
+    ctx.fillText(
+      info.stationKind === "arcade"
+        ? "MESIN ARCADE"
+        : info.stationKind === "console"
+          ? "PERANGKAT CONSOLE"
+          : info.isSmall
+            ? "ITEM KECIL (TAS)"
+            : "KOMPONEN PC",
+      128,
+      26,
+    );
 
     ctx.fillStyle = "#1c1917";
-    ctx.font = "bold 28px monospace";
-    ctx.fillText(ITEM_CATALOG[item].label.toUpperCase(), 128, 76);
+    ctx.font = "bold 20px monospace";
+    ctx.fillText(info.label.toUpperCase(), 128, 76);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.magFilter = THREE.NearestFilter;
@@ -408,16 +301,7 @@ export class HandAndBoxRenderer {
   }
 
   public sync(state: GameState) {
-    const labelCounts: Record<ComponentType, number> = {
-      desk: 0,
-      chair: 0,
-      pc: 0,
-      monitor: 0,
-      keyboard: 0,
-      mouse: 0,
-      headset: 0,
-      fan: 0,
-    };
+    const labelCounts = new Map<ItemId, number>();
 
     const boxCount = Math.min(state.boxes.length, this.maxBoxes);
     for (let i = 0; i < boxCount; i++) {
@@ -433,84 +317,92 @@ export class HandAndBoxRenderer {
       this.dummy.updateMatrix();
       this.tapeMesh.setMatrixAt(i, this.dummy.matrix);
 
-      const labelMesh = this.boxLabelMeshes[b.item];
-      const idxFront = labelCounts[b.item]++;
-      this.dummy.position.set(b.x, baseY + 0.22, b.z + 0.282);
-      this.dummy.rotation.set(0, 0, 0);
-      this.dummy.updateMatrix();
-      labelMesh.setMatrixAt(idxFront, this.dummy.matrix);
+      const labelMesh = this.boxLabelMeshes.get(b.item);
+      if (labelMesh) {
+        const cur = labelCounts.get(b.item) ?? 0;
+        this.dummy.position.set(b.x, baseY + 0.22, b.z + 0.282);
+        this.dummy.rotation.set(0, 0, 0);
+        this.dummy.updateMatrix();
+        labelMesh.setMatrixAt(cur, this.dummy.matrix);
 
-      const idxBack = labelCounts[b.item]++;
-      this.dummy.position.set(b.x, baseY + 0.22, b.z - 0.282);
-      this.dummy.rotation.set(0, Math.PI, 0);
-      this.dummy.updateMatrix();
-      labelMesh.setMatrixAt(idxBack, this.dummy.matrix);
+        this.dummy.position.set(b.x, baseY + 0.22, b.z - 0.282);
+        this.dummy.rotation.set(0, Math.PI, 0);
+        this.dummy.updateMatrix();
+        labelMesh.setMatrixAt(cur + 1, this.dummy.matrix);
+        labelCounts.set(b.item, cur + 2);
+      }
     }
 
     this.boxMesh.count = boxCount;
     this.boxMesh.instanceMatrix.needsUpdate = true;
-    this.boxMesh.computeBoundingSphere();
+    if (boxCount > 0) this.boxMesh.computeBoundingSphere();
 
     this.tapeMesh.count = boxCount;
     this.tapeMesh.instanceMatrix.needsUpdate = true;
-    this.tapeMesh.computeBoundingSphere();
+    if (boxCount > 0) this.tapeMesh.computeBoundingSphere();
 
-    ALL_TYPES.forEach((type) => {
-      const m = this.boxLabelMeshes[type];
-      m.count = labelCounts[type];
+    for (const id of ALL_ITEM_IDS) {
+      const m = this.boxLabelMeshes.get(id)!;
+      const c = labelCounts.get(id) ?? 0;
+      m.count = c;
       m.instanceMatrix.needsUpdate = true;
-      m.computeBoundingSphere();
-    });
+      if (c > 0) m.computeBoundingSphere();
 
-    ALL_TYPES.forEach((type) => {
-      this.groundIndexToItem[type] = [];
-    });
+      this.groundIndexToItem.set(id, []);
+    }
 
     for (const g of state.groundItems) {
-      const list = this.groundIndexToItem[g.item];
-      if (list.length >= this.maxGround) continue;
+      const list = this.groundIndexToItem.get(g.item);
+      const mesh = this.groundMeshes.get(g.item);
+      if (!list || !mesh || list.length >= this.maxGround) continue;
       const idx = list.length;
       list.push(g);
 
+      const cat = ITEM_CATALOG[g.item].category;
       const yOffset =
-        getSurfaceHeight(g.floor ?? 0, g.x, g.z) +
-        this.getGroundYOffset(g.item);
+        getSurfaceHeight(g.floor ?? 0, g.x, g.z) + this.getGroundYOffset(cat);
       this.dummy.position.set(g.x, yOffset, g.z);
-      this.dummy.rotation.set(g.item === "fan" ? Math.PI / 2 : 0, g.rotY, 0);
+      this.dummy.rotation.set(cat === "fan" ? Math.PI / 2 : 0, g.rotY, 0);
       this.dummy.updateMatrix();
-      this.groundMeshes[g.item].setMatrixAt(idx, this.dummy.matrix);
+      mesh.setMatrixAt(idx, this.dummy.matrix);
     }
 
-    ALL_TYPES.forEach((type) => {
-      const m = this.groundMeshes[type];
-      m.count = this.groundIndexToItem[type].length;
+    for (const id of ALL_ITEM_IDS) {
+      const m = this.groundMeshes.get(id)!;
+      const c = this.groundIndexToItem.get(id)!.length;
+      m.count = c;
       m.instanceMatrix.needsUpdate = true;
-      m.computeBoundingSphere();
-    });
+      if (c > 0) m.computeBoundingSphere();
+    }
 
     const held = state.getActiveHandItem();
-    ALL_TYPES.forEach((k) => {
-      this.handModels[k].visible = k === held;
-    });
+    for (const id of ALL_ITEM_IDS) {
+      const vm = this.handModels.get(id);
+      if (vm) vm.visible = id === held;
+    }
   }
 
-  private getGroundYOffset(item: ComponentType): number {
-    switch (item) {
+  private getGroundYOffset(cat: string): number {
+    switch (cat) {
       case "desk":
-        return 0.04;
-      case "chair":
-        return 0.26;
-      case "pc":
-        return 0.24;
-      case "monitor":
-        return 0.22;
+      case "tv_stand":
       case "keyboard":
       case "mouse":
-        return 0.02;
       case "headset":
-        return 0.03;
       case "fan":
         return 0.04;
+      case "console":
+        return 0.06;
+      case "chair":
+      case "pc":
+      case "monitor":
+      case "tv":
+      case "sofa":
+        return 0.24;
+      case "arcade":
+        return 0.82;
+      default:
+        return 0.1;
     }
   }
 
@@ -530,22 +422,22 @@ export class HandAndBoxRenderer {
     let closestDist = Infinity;
     let found: GroundItem | null = null;
 
-    ALL_TYPES.forEach((type) => {
-      const mesh = this.groundMeshes[type];
-      if (mesh.count === 0) return;
+    for (const id of ALL_ITEM_IDS) {
+      const mesh = this.groundMeshes.get(id)!;
+      if (mesh.count === 0) continue;
       const hits = raycaster.intersectObject(mesh);
       if (
         hits.length > 0 &&
         hits[0].instanceId !== undefined &&
         hits[0].distance < closestDist
       ) {
-        const item = this.groundIndexToItem[type][hits[0].instanceId];
+        const item = this.groundIndexToItem.get(id)?.[hits[0].instanceId];
         if (item) {
           closestDist = hits[0].distance;
           found = item;
         }
       }
-    });
+    }
 
     return found;
   }
