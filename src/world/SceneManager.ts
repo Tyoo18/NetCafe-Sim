@@ -212,12 +212,12 @@ export class SceneManager {
     // Batas belakang & depan jalan raya
     if (z < -7.0 + r || z > 17.6 - r) return true;
 
-    // Batas dinding kiri/kanan: di dalam ruko x = -4..+4, di trotoar/jalan x = -9.6..+9.6
+    // Batas dinding kiri/kanan: di dalam ruko TYOS.NET x = -4..+4, di trotoar/jalan x = -12.2..+12.2
     if (z < 7.0) {
       if (x < -4.0 + r || x > 4.0 - r) return true;
     } else {
       if (currentFloor === 1) return true; // Tidak bisa tembus kaca Lantai 2 ke luar
-      if (x < -9.6 + r || x > 9.6 - r) return true;
+      if (x < -12.2 + r || x > 12.2 - r) return true;
     }
 
     // Fasad dinding depan Lantai 1 (z = 7.0) kecuali lubang pintu masuk (x: 0.42 .. 1.98)
@@ -269,10 +269,10 @@ export class SceneManager {
             st.gz,
             rot,
             0,
-            -0.35,
+            -0.34,
           );
-          const halfX = rot % 2 === 0 ? 0.78 : 0.43;
-          const halfZ = rot % 2 === 0 ? 0.43 : 0.78;
+          const halfX = rot % 2 === 0 ? 0.82 : 0.43;
+          const halfZ = rot % 2 === 0 ? 0.43 : 0.82;
 
           if (
             Math.abs(x - deskCenter.x) < halfX + r &&

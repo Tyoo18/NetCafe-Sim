@@ -20,9 +20,9 @@ interface NodeRecord {
 }
 
 export class Pathfinder {
-  private readonly navWidth = 20;
-  private readonly navHeight = 19;
-  private readonly offsetX = 10;
+  private readonly navWidth = 28; // x: -14 .. +14
+  private readonly navHeight = 19; // z: -7 .. +12
+  private readonly offsetX = 14;
   private readonly offsetZ = 7;
 
   public worldToNav(x: number, z: number): { nx: number; nz: number } {
@@ -70,15 +70,47 @@ export class Pathfinder {
     };
 
     if (floor === 0) {
-      // 1. Blokir ruko tetangga kiri & kanan untuk area indoor (z < 7 -> nz < 14)
+      // 1. Blokir area belakang & tembok pemisah antar ruko di indoor (z < 7 -> nz < 14)
       for (let nz = 0; nz < 14; nz++) {
-        for (let nx = 0; nx < 6; nx++) setBlock(nx, nz);
-        for (let nx = 14; nx < 20; nx++) setBlock(nx, nz);
+        // Dinding luar kiri (x < -12 -> nx < 2) & kanan (x >= 12 -> nx >= 26)
+        for (let nx = 0; nx < 2; nx++) setBlock(nx, nz);
+        for (let nx = 26; nx < this.navWidth; nx++) setBlock(nx, nz);
+        // Dinding pembatas antar ruko (x = -4 -> nx = 9..10, x = +4 -> nx = 17..18)
+        setBlock(10, nz);
+        setBlock(17, nz);
       }
 
-      // 2. Blokir dinding depan warnet (z = 7 -> nz = 14) kecuali celah pintu bersih (nx = 10..11)
-      for (let nx = 6; nx < 14; nx++) {
-        if (nx === 10 || nx === 11) continue;
+      // Bagian belakang Coffee Shop & Fast Food (z <= 0.6 -> nz <= 7)
+      for (let nz = 0; nz <= 7; nz++) {
+        for (let nx = 2; nx <= 9; nx++) setBlock(nx, nz);
+        for (let nx = 18; nx <= 25; nx++) setBlock(nx, nz);
+      }
+
+      // Bar Coffee Shop (x: -11.2..-7.2, z: 2.3..3.0 -> nx: 3..6, nz: 9)
+      for (let nx = 3; nx <= 6; nx++) setBlock(nx, 9);
+      // Meja indoor Coffee Shop
+      setBlock(3, 11);
+      setBlock(6, 12);
+
+      // Counter Fast Food (x: 6.8..11.2, z: 2.1..2.9 -> nx: 21..24, nz: 9)
+      for (let nx = 21; nx <= 24; nx++) setBlock(nx, 9);
+      // Meja indoor Fast Food
+      setBlock(23, 11);
+      setBlock(21, 12);
+
+      // 2. Blokir dinding depan 3 ruko (z = 7 -> nz = 14) kecuali 3 celah pintu masuk:
+      // Coffee Shop (x: -7..-5 -> nx: 7..8), NetCafe (x: 0..2 -> nx: 14..15), Fast Food (x: 5..7 -> nx: 19..20)
+      for (let nx = 2; nx < 26; nx++) {
+        if (
+          nx === 7 ||
+          nx === 8 ||
+          nx === 14 ||
+          nx === 15 ||
+          nx === 19 ||
+          nx === 20
+        ) {
+          continue;
+        }
         setBlock(nx, 14);
       }
 
@@ -87,38 +119,37 @@ export class Pathfinder {
         for (let nx = 0; nx < this.navWidth; nx++) setBlock(nx, nz);
       }
 
-      // 4. Blokir pilar teras & properti trotoar
-      setBlock(6, 15);
-      setBlock(14, 15);
-      setBlock(12, 16); // Tong sampah dekat pintu
-      for (const nx of [2, 3, 6, 7, 8, 12, 13, 16, 17]) {
-        setBlock(nx, 17);
-      }
+      // 4. Blokir pilar teras & meja bistro teras (trotoar nz = 16..17 tetap plong 100%)
+      setBlock(2, 15);
+      setBlock(4, 15); // Meja teras Coffee Shop (-9.6, 8.05)
+      setBlock(10, 15);
+      setBlock(17, 15);
+      setBlock(25, 15);
 
-      // 5. Blokir badan tangga & dinding pembatas tangga di Lantai 1
+      // 5. Blokir badan tangga & dinding pembatas tangga di Lantai 1 TYOS.NET
       for (let nz = 0; nz <= 5; nz++) {
-        setBlock(6, nz);
-        setBlock(7, nz);
+        setBlock(10, nz);
+        setBlock(11, nz);
       }
 
-      // 6. Blokir penuh Meja OP Bentuk L
+      // 6. Blokir penuh Meja OP Bentuk L di TYOS.NET
       for (let nz = 11; nz <= 13; nz++) {
-        for (let nx = 6; nx <= 8; nx++) {
+        for (let nx = 10; nx <= 12; nx++) {
           setBlock(nx, nz);
         }
       }
     } else {
-      // Lantai 2: Hanya area indoor ruko utama
+      // Lantai 2: Hanya area indoor ruko utama TYOS.NET (x: -4..+4 -> nx: 10..17)
       for (let nz = 0; nz < this.navHeight; nz++) {
         for (let nx = 0; nx < this.navWidth; nx++) {
-          if (nx < 6 || nx >= 14 || nz >= 14) setBlock(nx, nz);
+          if (nx < 10 || nx >= 18 || nz >= 14) setBlock(nx, nz);
         }
       }
 
       // Blokir lubang tangga & pagar pengaman
       for (let nz = 2; nz <= 6; nz++) {
-        setBlock(6, nz);
-        setBlock(7, nz);
+        setBlock(10, nz);
+        setBlock(11, nz);
       }
     }
 
@@ -127,11 +158,10 @@ export class Pathfinder {
       if ((st.floor ?? 0) !== floor) return;
       if (!st.parts.desk && !st.parts.chair) return;
 
-      const baseX = 6 + st.gx * 2;
+      const baseX = 10 + st.gx * 2;
       const baseZ = st.gz * 2;
       const rot = st.rot ?? 0;
 
-      // Untuk station tujuan NPC saat ini, blokir mejanya saja agar kursinya bisa diduduki
       if (key === ignoreStationKey) {
         if (!st.parts.desk) return;
         if (rot === 0) {
@@ -150,7 +180,6 @@ export class Pathfinder {
         return;
       }
 
-      // Untuk station lain, blokir penuh 2x2 sub-sel (meja + kursi)
       setBlock(baseX, baseZ);
       setBlock(baseX + 1, baseZ);
       setBlock(baseX, baseZ + 1);
@@ -183,14 +212,11 @@ export class Pathfinder {
         continue;
       }
 
-      // Cek tabrakan garis lurus terhadap daun pintu yang terbuka (x: 1.56..2.02, z: 6.88..8.36)
-      if (
-        px > 1.56 - clearance &&
-        px < 2.02 + clearance &&
-        pz > 6.88 &&
-        pz < 8.36
-      ) {
-        return false;
+      // Cek tabrakan terhadap daun pintu terbuka pada 3 ruko
+      if (pz > 6.88 && pz < 8.42) {
+        if (px > -5.56 - clearance && px < -5.04 + clearance) return false;
+        if (px > 1.56 - clearance && px < 2.02 + clearance) return false;
+        if (px > 6.44 - clearance && px < 6.96 + clearance) return false;
       }
 
       for (const ox of [-clearance, 0, clearance]) {
@@ -227,8 +253,8 @@ export class Pathfinder {
 
       const chosen = { ...rawPoints[furthest] };
       if (furthest < rawPoints.length - 1) {
-        const jitterX = (Math.random() - 0.5) * 0.24;
-        const jitterZ = (Math.random() - 0.5) * 0.24;
+        const jitterX = (Math.random() - 0.5) * 0.22;
+        const jitterZ = (Math.random() - 0.5) * 0.22;
         const candidate = { x: chosen.x + jitterX, z: chosen.z + jitterZ };
         const { nx, nz } = this.worldToNav(candidate.x, candidate.z);
         if (
@@ -351,13 +377,24 @@ export class Pathfinder {
     state: GameState,
     ignoreStationKey?: string,
   ): Vec3Waypoint[] {
-    // Jika melintasi batas pintu Lantai 1 (z = 7.0), wajib lewat titik tengah celah bersih (x = 1.01)
     if (floor === 0) {
       const startInside = start.z < 7.0;
       const goalInside = goal.z < 7.0;
       if (startInside !== goalInside) {
-        const doorCenter: Vec2Point = { x: 1.01, z: startInside ? 6.55 : 7.55 };
-        const doorExit: Vec2Point = { x: 1.01, z: startInside ? 7.55 : 6.55 };
+        const indoorX = startInside ? start.x : goal.x;
+        let doorX = 1.01; // Pintu TYOS.NET
+        if (indoorX < -4.0)
+          doorX = -6.0; // Pintu Coffee Shop
+        else if (indoorX > 4.0) doorX = 6.0; // Pintu Fast Food
+
+        const doorCenter: Vec2Point = {
+          x: doorX,
+          z: startInside ? 6.5 : 7.6,
+        };
+        const doorExit: Vec2Point = {
+          x: doorX,
+          z: startInside ? 7.6 : 6.5,
+        };
         const part1 = this.runAStarSingleSegment(
           0,
           start,

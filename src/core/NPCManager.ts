@@ -8,6 +8,8 @@ export type NPCActivity =
   | "PAYING"
   | "LEAVING";
 
+export type NPCVenue = "netcafe" | "coffee" | "fastfood" | "street";
+
 export interface CustomerNPC {
   id: string;
   floor: number;
@@ -19,6 +21,9 @@ export interface CustomerNPC {
   pantsColor: number;
   skinColor: number;
   state: NPCActivity;
+  venue: NPCVenue;
+  isStaticStaff?: boolean;
+  neighborSeatIdx?: number;
   screenActivity: ScreenActivityType;
   activityLabel: string;
   targetStationKey: string | null;
@@ -35,6 +40,15 @@ interface ActivityPreset {
   minDur: number;
   maxDur: number;
   baseRate: number;
+}
+
+interface NeighborSpot {
+  venue: "coffee" | "fastfood";
+  orderPos: Vec2Point;
+  orderRotY: number;
+  seatPos: Vec2Point;
+  seatY: number;
+  seatRotY: number;
 }
 
 const ACTIVITY_PRESETS: ActivityPreset[] = [
@@ -75,6 +89,50 @@ const ACTIVITY_PRESETS: ActivityPreset[] = [
   },
 ];
 
+// Kursi & titik pesan untuk Coffee Shop (kiri) dan Fast Food (kanan)
+const NEIGHBOR_SPOTS: NeighborSpot[] = [
+  {
+    venue: "coffee",
+    orderPos: { x: -8.6, z: 4.1 },
+    orderRotY: Math.PI,
+    seatPos: { x: -6.2, z: 5.32 },
+    seatY: 0,
+    seatRotY: Math.PI,
+  },
+  {
+    venue: "coffee",
+    orderPos: { x: -9.8, z: 4.1 },
+    orderRotY: Math.PI,
+    seatPos: { x: -9.4, z: 6.12 },
+    seatY: 0,
+    seatRotY: Math.PI,
+  },
+  {
+    venue: "coffee",
+    orderPos: { x: -8.6, z: 4.1 },
+    orderRotY: Math.PI,
+    seatPos: { x: -9.2, z: 8.42 },
+    seatY: 0.04,
+    seatRotY: Math.PI,
+  },
+  {
+    venue: "fastfood",
+    orderPos: { x: 8.6, z: 3.95 },
+    orderRotY: Math.PI,
+    seatPos: { x: 6.2, z: 5.32 },
+    seatY: 0,
+    seatRotY: Math.PI,
+  },
+  {
+    venue: "fastfood",
+    orderPos: { x: 9.8, z: 3.95 },
+    orderRotY: Math.PI,
+    seatPos: { x: 9.4, z: 6.12 },
+    seatY: 0,
+    seatRotY: Math.PI,
+  },
+];
+
 const SHIRT_PALETTE = [
   0xd97706, 0x0284c7, 0x16a34a, 0xdc2626, 0x7c3aed, 0xe4e4e7, 0x0d9488,
 ];
@@ -88,19 +146,20 @@ export interface PaymentEvent {
 }
 
 export class NPCManager {
-  public readonly maxCustomers = 30;
+  public readonly maxCustomers = 35;
   public customers: CustomerNPC[] = [];
 
   private pathfinder = new Pathfinder();
   private spawnCooldown = 2.0;
+  private neighborSpawnCooldown = 1.5;
 
-  // Ujung kiri & kanan trotoar depan deretan ruko 20m
+  // Ujung kiri & kanan trotoar depan deretan 3 ruko 24m
   private readonly streetEndpoints: Vec2Point[] = [
-    { x: -9.2, z: 10.4 },
-    { x: 9.2, z: 10.4 },
+    { x: -12.2, z: 10.2 },
+    { x: 12.2, z: 10.2 },
   ];
 
-  // Titik berhenti bayar di sisi luar Sayap L Kasir Lantai 1 (x = -1.50)
+  // Titik berhenti bayar di sisi luar Sayap L Kasir Lantai 1 TYOS.NET (x = -1.50)
   private readonly cashierSlots: Vec2Point[] = [
     { x: -0.95, z: 5.35 },
     { x: -0.95, z: 4.55 },
@@ -108,15 +167,83 @@ export class NPCManager {
     { x: -0.35, z: 5.0 },
   ];
 
+  constructor() {
+    this.ensureNeighborStaff();
+  }
+
   public clearAll(state: GameState) {
     this.customers = [];
     state.occupiedStations.clear();
+    this.ensureNeighborStaff();
+  }
+
+  private ensureNeighborStaff() {
+    const hasCafeStaff = this.customers.some(
+      (c) => c.id === "staff-coffee-barista",
+    );
+    if (!hasCafeStaff) {
+      this.customers.push({
+        id: "staff-coffee-barista",
+        floor: 0,
+        x: -9.5,
+        y: 0,
+        z: 2.55,
+        rotY: 0,
+        shirtColor: 0x78350f,
+        pantsColor: 0x18181b,
+        skinColor: 0xe0ac69,
+        state: "PAYING",
+        venue: "coffee",
+        isStaticStaff: true,
+        screenActivity: "browsing",
+        activityLabel: "Barista Kopi Akar",
+        targetStationKey: null,
+        duration: 999,
+        timer: 0,
+        billAmount: 0,
+        walkPhase: 0,
+        path: [],
+      });
+    }
+
+    const hasFfStaff = this.customers.some(
+      (c) => c.id === "staff-fastfood-cashier",
+    );
+    if (!hasFfStaff) {
+      this.customers.push({
+        id: "staff-fastfood-cashier",
+        floor: 0,
+        x: 9.4,
+        y: 0,
+        z: 2.35,
+        rotY: 0,
+        shirtColor: 0xdc2626,
+        pantsColor: 0x18181b,
+        skinColor: 0xf1c27d,
+        state: "PAYING",
+        venue: "fastfood",
+        isStaticStaff: true,
+        screenActivity: "browsing",
+        activityLabel: "Kasir Fast Food",
+        targetStationKey: null,
+        duration: 999,
+        timer: 1.5,
+        billAmount: 0,
+        walkPhase: 0,
+        path: [],
+      });
+    }
   }
 
   private pickStreetPoint(): Vec2Point {
-    return this.streetEndpoints[
-      Math.floor(Math.random() * this.streetEndpoints.length)
-    ];
+    const base =
+      this.streetEndpoints[
+        Math.floor(Math.random() * this.streetEndpoints.length)
+      ];
+    return {
+      x: base.x,
+      z: base.z + (Math.random() - 0.5) * 0.7,
+    };
   }
 
   private pickCashierSpot(state: GameState): Vec2Point {
@@ -126,6 +253,7 @@ export class NPCManager {
 
       const occupied = this.customers.some(
         (c) =>
+          c.venue === "netcafe" &&
           c.floor === 0 &&
           (c.state === "WALKING_TO_CASHIER" || c.state === "PAYING") &&
           Math.hypot(c.x - slot.x, c.z - slot.z) < 0.55,
@@ -203,6 +331,7 @@ export class NPCManager {
         PANTS_PALETTE[Math.floor(Math.random() * PANTS_PALETTE.length)],
       skinColor: SKIN_PALETTE[Math.floor(Math.random() * SKIN_PALETTE.length)],
       state: "WALKING_TO_PC",
+      venue: "netcafe",
       screenActivity: preset.type,
       activityLabel: preset.label,
       targetStationKey: stationKey,
@@ -217,11 +346,104 @@ export class NPCManager {
     return true;
   }
 
+  private spawnNeighborOrPasserby(state: GameState) {
+    // Sisakan minimal 8 slot khusus untuk pelanggan warnet TYOS.NET
+    if (this.customers.length >= this.maxCustomers - 8) return;
+
+    const ambientCount = this.customers.filter(
+      (c) => c.venue !== "netcafe" && !c.isStaticStaff,
+    ).length;
+    if (ambientCount >= 7) return;
+
+    const spawnPos = this.pickStreetPoint();
+    const id = crypto.randomUUID();
+
+    // Cari kursi kosong di Coffee Shop atau Fast Food
+    const freeSpotIndices: number[] = [];
+    for (let idx = 0; idx < NEIGHBOR_SPOTS.length; idx++) {
+      const taken = this.customers.some((c) => c.neighborSeatIdx === idx);
+      if (!taken) freeSpotIndices.push(idx);
+    }
+
+    // 70% mampir ke Coffee Shop / Fast Food jika ada kursi, 30% pejalan kaki lewat trotoar
+    if (freeSpotIndices.length > 0 && Math.random() < 0.7) {
+      const seatIdx =
+        freeSpotIndices[Math.floor(Math.random() * freeSpotIndices.length)];
+      const spot = NEIGHBOR_SPOTS[seatIdx];
+      const stayDur = 14 + Math.random() * 14;
+      const path = this.pathfinder.findFloorPath(
+        0,
+        spawnPos,
+        spot.orderPos,
+        state,
+      );
+
+      this.customers.push({
+        id,
+        floor: 0,
+        x: spawnPos.x,
+        y: 0.12,
+        z: spawnPos.z,
+        rotY: spawnPos.x < 0 ? Math.PI / 2 : -Math.PI / 2,
+        shirtColor:
+          SHIRT_PALETTE[Math.floor(Math.random() * SHIRT_PALETTE.length)],
+        pantsColor:
+          PANTS_PALETTE[Math.floor(Math.random() * PANTS_PALETTE.length)],
+        skinColor:
+          SKIN_PALETTE[Math.floor(Math.random() * SKIN_PALETTE.length)],
+        state: "WALKING_TO_CASHIER",
+        venue: spot.venue,
+        neighborSeatIdx: seatIdx,
+        screenActivity: "browsing",
+        activityLabel:
+          spot.venue === "coffee" ? "Ngopi di Sebelah" : "Makan Fast Food",
+        targetStationKey: null,
+        duration: stayDur,
+        timer: stayDur,
+        billAmount: 0,
+        walkPhase: Math.random() * Math.PI * 2,
+        path,
+      });
+    } else {
+      const exitPos: Vec2Point = {
+        x: spawnPos.x < 0 ? 12.2 : -12.2,
+        z: 10.1 + (Math.random() - 0.5) * 0.8,
+      };
+      const path = this.pathfinder.findFloorPath(0, spawnPos, exitPos, state);
+      this.customers.push({
+        id,
+        floor: 0,
+        x: spawnPos.x,
+        y: 0.12,
+        z: spawnPos.z,
+        rotY: spawnPos.x < 0 ? Math.PI / 2 : -Math.PI / 2,
+        shirtColor:
+          SHIRT_PALETTE[Math.floor(Math.random() * SHIRT_PALETTE.length)],
+        pantsColor:
+          PANTS_PALETTE[Math.floor(Math.random() * PANTS_PALETTE.length)],
+        skinColor:
+          SKIN_PALETTE[Math.floor(Math.random() * SKIN_PALETTE.length)],
+        state: "LEAVING",
+        venue: "street",
+        screenActivity: "browsing",
+        activityLabel: "Pejalan Kaki",
+        targetStationKey: null,
+        duration: 0,
+        timer: 0,
+        billAmount: 0,
+        walkPhase: Math.random() * Math.PI * 2,
+        path,
+      });
+    }
+  }
+
   public update(
     delta: number,
     state: GameState,
     onPayment?: (ev: PaymentEvent) => void,
   ) {
+    this.ensureNeighborStaff();
+
     if (state.isShopOpen) {
       this.spawnCooldown -= delta;
       if (this.spawnCooldown <= 0) {
@@ -230,8 +452,26 @@ export class NPCManager {
       }
     }
 
+    // Aktivitas jalanan & ruko tetangga tetap hidup siang/malam
+    this.neighborSpawnCooldown -= delta;
+    if (this.neighborSpawnCooldown <= 0) {
+      this.spawnNeighborOrPasserby(state);
+      this.neighborSpawnCooldown = 4.5 + Math.random() * 4.0;
+    }
+
     for (let i = this.customers.length - 1; i >= 0; i--) {
       const npc = this.customers[i];
+
+      if (npc.isStaticStaff) {
+        npc.timer += delta;
+        continue;
+      }
+
+      // Alur NPC yang mampir ke Coffee Shop / Fast Food sebelah
+      if (npc.venue === "coffee" || npc.venue === "fastfood") {
+        this.updateNeighborVisitor(npc, i, delta, state);
+        continue;
+      }
 
       switch (npc.state) {
         case "WALKING_TO_PC": {
@@ -355,6 +595,93 @@ export class NPCManager {
     }
   }
 
+  private updateNeighborVisitor(
+    npc: CustomerNPC,
+    index: number,
+    delta: number,
+    state: GameState,
+  ) {
+    const spot =
+      npc.neighborSeatIdx !== undefined
+        ? NEIGHBOR_SPOTS[npc.neighborSeatIdx]
+        : null;
+
+    switch (npc.state) {
+      case "WALKING_TO_CASHIER": {
+        const arrived = this.followPath(npc, delta, 2.1, state);
+        if (arrived) {
+          npc.rotY = spot?.orderRotY ?? Math.PI;
+          npc.state = "PAYING";
+          npc.timer = 2.2;
+        }
+        break;
+      }
+
+      case "PAYING": {
+        npc.timer -= delta;
+        if (npc.timer <= 0) {
+          if (spot) {
+            npc.state = "WALKING_TO_PC";
+            npc.path = this.pathfinder.findFloorPath(
+              0,
+              { x: npc.x, z: npc.z },
+              spot.seatPos,
+              state,
+            );
+          } else {
+            npc.state = "LEAVING";
+            const street = this.pickStreetPoint();
+            npc.path = this.pathfinder.findFloorPath(
+              0,
+              { x: npc.x, z: npc.z },
+              street,
+              state,
+            );
+          }
+        }
+        break;
+      }
+
+      case "WALKING_TO_PC": {
+        const arrived = this.followPath(npc, delta, 2.0, state);
+        if (arrived && spot) {
+          npc.x = spot.seatPos.x;
+          npc.y = spot.seatY;
+          npc.z = spot.seatPos.z;
+          npc.rotY = spot.seatRotY;
+          npc.state = "PLAYING";
+          npc.timer = npc.duration;
+        }
+        break;
+      }
+
+      case "PLAYING": {
+        npc.walkPhase += delta * 5;
+        npc.timer -= delta;
+        if (npc.timer <= 0) {
+          npc.neighborSeatIdx = undefined;
+          npc.state = "LEAVING";
+          const street = this.pickStreetPoint();
+          npc.path = this.pathfinder.findFloorPath(
+            0,
+            { x: npc.x, z: npc.z },
+            street,
+            state,
+          );
+        }
+        break;
+      }
+
+      case "LEAVING": {
+        const arrived = this.followPath(npc, delta, 2.2, state);
+        if (arrived) {
+          this.customers.splice(index, 1);
+        }
+        break;
+      }
+    }
+  }
+
   private followPath(
     npc: CustomerNPC,
     delta: number,
@@ -386,7 +713,8 @@ export class NPCManager {
       if (
         other === npc ||
         other.floor !== npc.floor ||
-        other.state === "PLAYING"
+        other.state === "PLAYING" ||
+        other.isStaticStaff
       )
         continue;
       const ox = npc.x - other.x;
