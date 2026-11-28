@@ -858,19 +858,20 @@ export class RoomBuilder {
     );
     oppSidewalk.position.set(0, 0.06, 19.0);
 
-    // Marka Jalan Putus-Putus
+    // Marka Jalan Putus-Putus (jeda di area zebra cross x = -3.4)
     for (let sx = -14; sx <= 14; sx += 3.4) {
+      if (sx > -5.2 && sx < -1.6) continue;
       const stripe = new THREE.PlaneGeometry(1.6, 0.15);
       stripe.rotateX(-Math.PI / 2);
       stripe.translate(sx, 0.01, 14.8);
       yellowGeos.push(stripe);
     }
 
-    // Zebra Cross di depan batas kiri TYOS.NET (x = -3.4)
-    for (let zx = -4.2; zx <= -2.6; zx += 0.52) {
-      const zebra = new THREE.PlaneGeometry(0.32, 5.2);
+    // Zebra Cross melintang dari trotoar depan (z=11.8) ke seberang (z=17.8) di x = -3.4
+    for (let zz = 12.45; zz <= 17.15; zz += 0.94) {
+      const zebra = new THREE.PlaneGeometry(2.4, 0.45);
       zebra.rotateX(-Math.PI / 2);
-      zebra.translate(zx, 0.011, 14.8);
+      zebra.translate(-3.4, 0.011, zz);
       whiteGeos.push(zebra);
     }
 

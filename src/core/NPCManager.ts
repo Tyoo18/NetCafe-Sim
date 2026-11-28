@@ -90,46 +90,47 @@ const ACTIVITY_PRESETS: ActivityPreset[] = [
 ];
 
 // Kursi & titik pesan untuk Coffee Shop (kiri) dan Fast Food (kanan)
+// Koordinat seatPos disinkronkan 1:1 dengan posisi kursi (cx, cz) di RoomBuilder.ts
 const NEIGHBOR_SPOTS: NeighborSpot[] = [
   {
     venue: "coffee",
-    orderPos: { x: -8.6, z: 4.1 },
+    orderPos: { x: -8.6, z: 3.65 },
     orderRotY: Math.PI,
-    seatPos: { x: -6.2, z: 5.32 },
+    seatPos: { x: -10.3, z: 4.15 }, // Kursi indoor kiri (meja di z: 4.9)
     seatY: 0,
-    seatRotY: Math.PI,
+    seatRotY: 0, // Hadap +Z ke arah meja
   },
   {
     venue: "coffee",
-    orderPos: { x: -9.8, z: 4.1 },
+    orderPos: { x: -9.8, z: 3.65 },
     orderRotY: Math.PI,
-    seatPos: { x: -9.4, z: 6.12 },
+    seatPos: { x: -8.0, z: 4.35 }, // Kursi indoor kanan (meja di z: 5.1)
     seatY: 0,
-    seatRotY: Math.PI,
+    seatRotY: 0, // Hadap +Z ke arah meja
   },
   {
     venue: "coffee",
-    orderPos: { x: -8.6, z: 4.1 },
+    orderPos: { x: -8.6, z: 3.65 },
     orderRotY: Math.PI,
-    seatPos: { x: -9.2, z: 8.42 },
+    seatPos: { x: -10.35, z: 8.05 }, // Kursi teras (meja di x: -9.6)
     seatY: 0.04,
-    seatRotY: Math.PI,
+    seatRotY: Math.PI / 2, // Hadap +X ke arah meja
   },
   {
     venue: "fastfood",
-    orderPos: { x: 8.6, z: 3.95 },
+    orderPos: { x: 8.6, z: 3.55 },
     orderRotY: Math.PI,
-    seatPos: { x: 6.2, z: 5.32 },
+    seatPos: { x: 9.8, z: 4.15 }, // Kursi kanan (meja di z: 4.9)
     seatY: 0,
-    seatRotY: Math.PI,
+    seatRotY: 0, // Hadap +Z ke arah meja
   },
   {
     venue: "fastfood",
-    orderPos: { x: 9.8, z: 3.95 },
+    orderPos: { x: 9.8, z: 3.55 },
     orderRotY: Math.PI,
-    seatPos: { x: 9.4, z: 6.12 },
+    seatPos: { x: 7.8, z: 4.35 }, // Kursi kiri (meja di z: 5.1)
     seatY: 0,
-    seatRotY: Math.PI,
+    seatRotY: 0, // Hadap +Z ke arah meja
   },
 ];
 
