@@ -512,6 +512,10 @@ function updateTarget(delta: number) {
 
   raycaster.setFromCamera(centerScreen, sceneMgr.camera);
 
+  const wallHits = raycaster.intersectObjects(room.sightBlockers, true);
+  const maxReachDist =
+    wallHits.length > 0 ? wallHits[0].distance : raycaster.far;
+
   // 0. Cek Papan Gantungan Open/Closed di Pintu Masuk
   const signHits = raycaster.intersectObjects(
     room.doorSignGroup.children,
@@ -557,7 +561,13 @@ function updateTarget(delta: number) {
 
   // 2. Cek Kardus Paket
   const hitBox = handBoxRenderer.findTargetedBox(raycaster, state);
-  if (hitBox) {
+  if (
+    hitBox &&
+    sceneMgr.camera.position.distanceTo(
+      new THREE.Vector3(hitBox.x, (hitBox.floor ?? 0) * 3.5 + 0.25, hitBox.z),
+    ) <=
+      maxReachDist + 0.08
+  ) {
     targetedBoxId = hitBox.id;
     targetedGroundId = null;
     hoveredCell = null;
@@ -588,6 +598,20 @@ function updateTarget(delta: number) {
     }
   }
 
+  if (
+    hitGround &&
+    sceneMgr.camera.position.distanceTo(
+      new THREE.Vector3(
+        hitGround.x,
+        (hitGround.floor ?? 0) * 3.5 + 0.15,
+        hitGround.z,
+      ),
+    ) >
+      maxReachDist + 0.08
+  ) {
+    hitGround = null;
+  }
+
   if (hitGround) {
     targetedGroundId = hitGround.id;
     hoveredCell = null;
@@ -601,7 +625,7 @@ function updateTarget(delta: number) {
   targetedGroundId = null;
 
   // 4. Cek Grid Lantai / Meja PC
-  if (floorPt) {
+  if (floorPt && floorHit!.distance <= maxReachDist + 0.05) {
     const { gx, gz } = state.worldToGrid(floorPt.x, floorPt.z);
     if (state.isValidCell(hitFloor, gx, gz)) {
       hoveredCell = { floor: hitFloor, gx, gz };

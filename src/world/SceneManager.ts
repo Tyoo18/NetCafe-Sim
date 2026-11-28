@@ -116,8 +116,8 @@ export class SceneManager {
       this.fog.color.set("#0f172a");
       this.fog.density = 0.014;
       this.hemiLight.color.set("#93c5fd");
-      this.hemiLight.groundColor.set("#334155");
-      this.hemiLight.intensity = 1.65;
+      this.hemiLight.groundColor.set("#475569");
+      this.hemiLight.intensity = 2.05;
       this.dirLight.color.set("#dbeafe");
       this.dirLight.intensity = 1.45;
     } else if (mode === "dusk") {
@@ -125,8 +125,8 @@ export class SceneManager {
       this.fog.color.set("#2d1b2e");
       this.fog.density = 0.013;
       this.hemiLight.color.set("#fdba74");
-      this.hemiLight.groundColor.set("#334155");
-      this.hemiLight.intensity = 1.5;
+      this.hemiLight.groundColor.set("#475569");
+      this.hemiLight.intensity = 1.9;
       this.dirLight.color.set("#fb923c");
       this.dirLight.intensity = 1.5;
     } else {
@@ -135,7 +135,7 @@ export class SceneManager {
       this.fog.density = 0.008;
       this.hemiLight.color.set("#f0f9ff");
       this.hemiLight.groundColor.set("#475569");
-      this.hemiLight.intensity = 1.7;
+      this.hemiLight.intensity = 2.15;
       this.dirLight.color.set("#fef9c3");
       this.dirLight.intensity = 1.9;
     }

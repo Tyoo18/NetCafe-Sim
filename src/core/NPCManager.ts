@@ -163,18 +163,32 @@ export class NPCManager {
     });
 
     const spawnPos = this.pickStreetPoint();
+    const rot = freeStation.rot ?? 0;
+    const approachSpot = state.localToStationWorld(
+      freeStation.gx,
+      freeStation.gz,
+      rot,
+      -0.1,
+      0.85,
+    );
     const seatTarget = state.localToStationWorld(
       freeStation.gx,
       freeStation.gz,
-      freeStation.rot ?? 0,
+      rot,
       -0.1,
       0.38,
     );
     const path = this.pathfinder.findMultiFloorPath(
       { floor: 0, x: spawnPos.x, z: spawnPos.z },
-      { floor: stFloor, x: seatTarget.x, z: seatTarget.z },
+      { floor: stFloor, x: approachSpot.x, z: approachSpot.z },
       state,
+      stationKey,
     );
+    path.push({
+      x: seatTarget.x,
+      y: stFloor * state.floorHeight,
+      z: seatTarget.z,
+    });
 
     this.customers.push({
       id,
@@ -278,6 +292,7 @@ export class NPCManager {
           }
 
           if (npc.timer <= 0) {
+            const finishedStationKey = npc.targetStationKey ?? undefined;
             if (npc.targetStationKey) {
               state.occupiedStations.delete(npc.targetStationKey);
               npc.targetStationKey = null;
@@ -289,6 +304,7 @@ export class NPCManager {
               { floor: npc.floor, x: npc.x, z: npc.z },
               { floor: 0, x: spot.x, z: spot.z },
               state,
+              finishedStationKey,
             );
           }
           break;
@@ -363,11 +379,39 @@ export class NPCManager {
 
     const step = Math.min(dist, speed * delta);
     const ratio = step / dist;
+
+    let sepX = 0;
+    let sepZ = 0;
+    for (const other of this.customers) {
+      if (
+        other === npc ||
+        other.floor !== npc.floor ||
+        other.state === "PLAYING"
+      )
+        continue;
+      const ox = npc.x - other.x;
+      const oz = npc.z - other.z;
+      const d = Math.hypot(ox, oz);
+      if (d > 0.001 && d < 0.56) {
+        const push = ((0.56 - d) / 0.56) * 1.15 * delta;
+        sepX += (ox / d) * push;
+        sepZ += (oz / d) * push;
+      }
+    }
+    npc.x += sepX;
+    npc.z += sepZ;
+
     npc.x += dx * ratio;
     npc.y += (target.y - npc.y) * ratio;
     npc.z += dz * ratio;
     npc.floor = npc.y >= state.floorHeight * 0.6 ? 1 : 0;
-    npc.rotY = Math.atan2(dx, dz);
+
+    const targetRot = Math.atan2(dx, dz);
+    let angleDiff = targetRot - npc.rotY;
+    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+    npc.rotY += angleDiff * Math.min(1, delta * 10);
+
     npc.walkPhase += delta * 9;
     return false;
   }
