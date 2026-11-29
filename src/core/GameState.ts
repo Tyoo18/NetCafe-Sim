@@ -659,9 +659,7 @@ export class GameState {
   }
 
   public localToStationWorld(
-    station: StationSlot,
-    lx: number,
-    lz: number,
+gx: number, gz: number, rot: number, p0: number, p1: number, station: StationSlot, lx: number, lz: number,
   ): { x: number; z: number } {
     const center = this.getStationWorldCenter(station);
     const theta = (station.rot ?? 0) * (Math.PI / 2);

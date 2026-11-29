@@ -269,6 +269,9 @@ export class SceneManager {
             st.gz,
             rot,
             0,
+            0,
+            st,
+            0,
             -0.34,
           );
           const halfX = rot % 2 === 0 ? 0.82 : 0.43;
