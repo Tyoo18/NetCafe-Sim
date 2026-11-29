@@ -57,21 +57,8 @@ interface NeighborSpot {
   seatRotY: number;
 }
 
-const PC_ACTIVITY_PRESETS: ActivityPreset[] = [
-  {
-    type: "game_fps",
-    label: "Main Game FPS",
-    minDur: 15,
-    maxDur: 26,
-    baseRate: 7,
-  },
-  {
-    type: "game_race",
-    label: "Main Game Balap",
-    minDur: 14,
-    maxDur: 23,
-    baseRate: 7,
-  },
+// Khusus pengunjung bertas (pelajar/mahasiswa/coder) — strictly pakai PC & non-gaming
+const STUDENT_PC_PRESETS: ActivityPreset[] = [
   {
     type: "thesis",
     label: "Ngetik Skripsi",
@@ -85,6 +72,24 @@ const PC_ACTIVITY_PRESETS: ActivityPreset[] = [
     minDur: 22,
     maxDur: 35,
     baseRate: 9,
+  },
+];
+
+// Khusus pengunjung reguler / gamer
+const CASUAL_PC_PRESETS: ActivityPreset[] = [
+  {
+    type: "game_fps",
+    label: "Main Game FPS",
+    minDur: 15,
+    maxDur: 26,
+    baseRate: 7,
+  },
+  {
+    type: "game_race",
+    label: "Main Game Balap",
+    minDur: 14,
+    maxDur: 23,
+    baseRate: 7,
   },
   {
     type: "browsing",
@@ -269,9 +274,10 @@ export class NPCManager {
     seatIndex: number,
   ): { approach: Vec2Point; play: Vec2Point } {
     if (kind === "arcade") {
+      // Mundur 18cm dari kabinet agar badan & tangan tidak menembus panel kontrol
       return {
-        approach: { x: 0, z: 0.72 },
-        play: { x: 0, z: 0.44 },
+        approach: { x: 0, z: 0.88 },
+        play: { x: 0, z: 0.66 },
       };
     }
     if (kind === "console") {
@@ -289,7 +295,12 @@ export class NPCManager {
 
   public spawnCustomer(state: GameState): boolean {
     if (this.customers.length >= this.maxCustomers) return false;
-    const found = state.findAvailableStation();
+
+    // 35% pelanggan warnet adalah tipe mahasiswa/coder bertas yang khusus cari unit PC untuk skripsi/coding
+    const isStudyVisitor = Math.random() < 0.35;
+    const found = isStudyVisitor
+      ? state.findAvailableStation("pc")
+      : state.findAvailableStation();
     if (!found) return false;
 
     const { station: st, seatIndex } = found;
@@ -320,10 +331,8 @@ export class NPCManager {
       duration = Math.round(14 + Math.random() * 12);
       billAmount = 6 + bonus + Math.round(duration * 0.65);
     } else {
-      const preset =
-        PC_ACTIVITY_PRESETS[
-          Math.floor(Math.random() * PC_ACTIVITY_PRESETS.length)
-        ];
+      const pool = isStudyVisitor ? STUDENT_PC_PRESETS : CASUAL_PC_PRESETS;
+      const preset = pool[Math.floor(Math.random() * pool.length)];
       actType = preset.type;
       actLabel = preset.label;
       duration = Math.round(
@@ -347,21 +356,16 @@ export class NPCManager {
     state.occupiedStations.set(stationKey, list);
 
     const spawnPos = this.pickStreetPoint();
-    const rot = st.rot ?? 0;
     const cap = state.getStationCapacity(st);
     const offsets = this.getStationSeatOffsets(st.kind, cap, seatIndex);
 
     const approachSpot = state.localToStationWorld(
-      st.gx,
-      st.gz,
-      rot,
+      st,
       offsets.approach.x,
       offsets.approach.z,
     );
     const seatTarget = state.localToStationWorld(
-      st.gx,
-      st.gz,
-      rot,
+      st,
       offsets.play.x,
       offsets.play.z,
     );
@@ -577,9 +581,7 @@ export class NPCManager {
               npc.targetSeatIndex,
             );
             const seat = state.localToStationWorld(
-              st.gx,
-              st.gz,
-              rot,
+              st,
               offsets.play.x,
               offsets.play.z,
             );

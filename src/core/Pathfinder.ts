@@ -153,7 +153,7 @@ export class Pathfinder {
       }
     }
 
-    // 7. Blokir setup PC, Console & Mesin Arcade agar NPC tidak menerobos unit lain
+    // 7. Blokir setup PC, Console & Mesin Arcade sesuai footprint sub-grid 0.5m
     state.stations.forEach((st, key) => {
       if ((st.floor ?? 0) !== floor) return;
       const hasSolid =
@@ -164,32 +164,33 @@ export class Pathfinder {
         st.parts.arcade;
       if (!hasSolid) return;
 
-      const baseX = 10 + st.gx * 2;
-      const baseZ = st.gz * 2;
-      const rot = st.rot ?? 0;
+      const fp = st.footprint ?? { w: 3, d: 4 };
+      const halfW = (fp.w * state.cellSize) / 2;
+      const halfD = (fp.d * state.cellSize) / 2;
+
+      let minLz = -halfD + 0.2;
+      let maxLz = halfD - 0.2;
 
       if (key === ignoreStationKey) {
         if (!st.parts.desk && !st.parts.tv_stand && !st.parts.arcade) return;
-        if (rot === 0) {
-          setBlock(baseX, baseZ);
-          setBlock(baseX + 1, baseZ);
-        } else if (rot === 1) {
-          setBlock(baseX, baseZ);
-          setBlock(baseX, baseZ + 1);
-        } else if (rot === 2) {
-          setBlock(baseX, baseZ + 1);
-          setBlock(baseX + 1, baseZ + 1);
-        } else {
-          setBlock(baseX + 1, baseZ);
-          setBlock(baseX + 1, baseZ + 1);
-        }
-        return;
+        maxLz =
+          st.kind === "arcade" ? 0.05 : st.kind === "console" ? -0.35 : -0.15;
+      } else if (st.kind === "arcade") {
+        maxLz = 0.12;
       }
 
-      setBlock(baseX, baseZ);
-      setBlock(baseX + 1, baseZ);
-      setBlock(baseX, baseZ + 1);
-      setBlock(baseX + 1, baseZ + 1);
+      const marginX = 0.22;
+      for (
+        let lx = -halfW + marginX;
+        lx <= halfW - marginX + 0.01;
+        lx += 0.45
+      ) {
+        for (let lz = minLz; lz <= maxLz + 0.01; lz += 0.45) {
+          const wp = state.localToStationWorld(st, lx, lz);
+          const { nx, nz } = this.worldToNav(wp.x, wp.z);
+          setBlock(nx, nz);
+        }
+      }
     });
 
     return blocked;

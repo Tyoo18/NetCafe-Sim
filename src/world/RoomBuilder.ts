@@ -22,8 +22,8 @@ export function getGroundHeight(x: number, feetY: number, z: number): number {
     return 0.12; // Trotoar seberang
   }
 
-  // Area Tangga di pojok belakang kiri TYOS.NET (x: -4.0 .. -2.45, z: -7.0 .. -1.0)
-  if (x >= -4.0 && x <= -2.45 && z >= -7.0 && z <= -1.0) {
+  // Area Tangga di pojok belakang kiri TYOS.NET (x: -4.0 .. -2.55, z: -7.0 .. -1.0)
+  if (x >= -4.0 && x <= -2.55 && z >= -7.0 && z <= -1.0) {
     if (z <= -5.2) return 3.5; // Bordes atas Lantai 2
     const t = (-1.0 - z) / 4.2; // 0 di z=-1.0 sampai 1 di z=-5.2
     return Math.max(0, Math.min(3.5, t * 3.5));
@@ -54,6 +54,8 @@ export class RoomBuilder {
   private hoverGroup: THREE.Group;
   private hoverMat: THREE.MeshBasicMaterial;
   private arrowMat: THREE.MeshBasicMaterial;
+  private hoverBaseMesh: THREE.Mesh;
+  private hoverArrowMesh: THREE.Mesh;
 
   private neonSignMat!: THREE.MeshBasicMaterial;
   private cafeSignMat!: THREE.MeshBasicMaterial;
@@ -73,6 +75,12 @@ export class RoomBuilder {
     const f2Y = state.floorHeight; // 3.5
     const ceilY = 6.7;
 
+    // Offset ketebalan setengah dinding (11cm) agar permukaan dalam dinding jatuh tepat di ±4.0 dan ±7.0
+    const wallHalfT = 0.11;
+    const outerWallX = halfW + wallHalfT; // 4.11
+    const backWallZ = -halfD - wallHalfT; // -7.11
+    const frontWallZ = halfD + wallHalfT; // 7.11
+
     // 1. LANTAI 1 & LANTAI 2 TYOS.NET (WORLD-SPACE UV 1x1M SERAGAM)
     const floorTex = this.createTileTexture(
       "#2d3648",
@@ -89,18 +97,18 @@ export class RoomBuilder {
     this.floor1Mesh = new THREE.Mesh(floor1Geo, floorMat);
     scene.add(this.floor1Mesh);
 
-    const f2RightW = 6.45; // -2.45 .. +4.0
+    const f2RightW = 6.55; // -2.55 .. +4.0
     const f2FrontD = 7.8; // -0.8 .. +7.0
     const f2SlabMat = new THREE.MeshLambertMaterial({ color: "#1b2230" });
 
     const f2TopRight = new THREE.PlaneGeometry(f2RightW, d);
     f2TopRight.rotateX(-Math.PI / 2);
-    f2TopRight.translate(0.775, f2Y, 0);
+    f2TopRight.translate(0.725, f2Y, 0);
     this.applyWorldFloorUVs(f2TopRight);
 
-    const f2TopFrontLeft = new THREE.PlaneGeometry(1.55, f2FrontD);
+    const f2TopFrontLeft = new THREE.PlaneGeometry(1.45, f2FrontD);
     f2TopFrontLeft.rotateX(-Math.PI / 2);
-    f2TopFrontLeft.translate(-3.225, f2Y, 3.1);
+    f2TopFrontLeft.translate(-3.275, f2Y, 3.1);
     this.applyWorldFloorUVs(f2TopFrontLeft);
 
     this.floor2Mesh = this.mergeGeos([f2TopRight, f2TopFrontLeft], floorMat);
@@ -108,8 +116,8 @@ export class RoomBuilder {
     this.floorMeshes = [this.floor1Mesh, this.floor2Mesh];
 
     const slabGeos: THREE.BufferGeometry[] = [];
-    this.pushBox(slabGeos, f2RightW, 0.16, d, 0.775, f2Y - 0.085, 0);
-    this.pushBox(slabGeos, 1.55, 0.16, f2FrontD, -3.225, f2Y - 0.085, 3.1);
+    this.pushBox(slabGeos, f2RightW, 0.16, d, 0.725, f2Y - 0.085, 0);
+    this.pushBox(slabGeos, 1.45, 0.16, f2FrontD, -3.275, f2Y - 0.085, 3.1);
     const slabMesh = this.mergeGeos(slabGeos, f2SlabMat);
     scene.add(slabMesh);
     this.sightBlockers.push(this.floor1Mesh, this.floor2Mesh, slabMesh);
@@ -135,7 +143,7 @@ export class RoomBuilder {
     }
     scene.add(this.mergeGeos(lampGeos, this.indoorLampMat));
 
-    // 4. DINDING INDOOR 2 LANTAI + ETALASE DEPAN TYOS.NET
+    // 4. DINDING INDOOR 2 LANTAI + ETALASE DEPAN TYOS.NET (Muka dalam pas di ±4.0 & ±7.0)
     const wallMat = new THREE.MeshLambertMaterial({ color: "#2b3446" });
     const mullionMat = new THREE.MeshLambertMaterial({ color: "#111827" });
     const glassMat = new THREE.MeshLambertMaterial({
@@ -146,46 +154,46 @@ export class RoomBuilder {
     });
 
     const wallGeos: THREE.BufferGeometry[] = [];
-    this.pushBox(wallGeos, w, ceilY, 0.22, 0, ceilY / 2, -halfD);
-    this.pushBox(wallGeos, 0.22, ceilY, d, -halfW, ceilY / 2, 0);
-    this.pushBox(wallGeos, 0.22, ceilY, d, halfW, ceilY / 2, 0);
+    this.pushBox(wallGeos, w + 0.44, ceilY, 0.22, 0, ceilY / 2, backWallZ);
+    this.pushBox(wallGeos, 0.22, ceilY, d + 0.44, -outerWallX, ceilY / 2, 0);
+    this.pushBox(wallGeos, 0.22, ceilY, d + 0.44, outerWallX, ceilY / 2, 0);
 
-    // Fasad Lantai 1 TYOS.NET (z = +7.0): Pintu masuk di x: +0.4 .. +2.0 (lebar 1.6m)
-    this.pushBox(wallGeos, 0.5, 3.5, 0.22, -3.75, 1.75, halfD);
-    this.pushBox(wallGeos, 3.9, 0.9, 0.22, -1.55, 0.45, halfD);
-    this.pushBox(wallGeos, 3.9, 1.15, 0.22, -1.55, 2.925, halfD);
-    this.pushBox(wallGeos, 1.6, 1.15, 0.22, 1.2, 2.925, halfD);
-    this.pushBox(wallGeos, 2.0, 0.9, 0.22, 3.0, 0.45, halfD);
-    this.pushBox(wallGeos, 2.0, 1.15, 0.22, 3.0, 2.925, halfD);
-    this.pushBox(wallGeos, 0.3, 3.5, 0.22, 3.85, 1.75, halfD);
+    // Fasad Lantai 1 TYOS.NET (muka dalam z = +7.0): Pintu masuk di x: +0.4 .. +2.0 (lebar 1.6m)
+    this.pushBox(wallGeos, 0.5, 3.5, 0.22, -3.75, 1.75, frontWallZ);
+    this.pushBox(wallGeos, 3.9, 0.9, 0.22, -1.55, 0.45, frontWallZ);
+    this.pushBox(wallGeos, 3.9, 1.15, 0.22, -1.55, 2.925, frontWallZ);
+    this.pushBox(wallGeos, 1.6, 1.15, 0.22, 1.2, 2.925, frontWallZ);
+    this.pushBox(wallGeos, 2.0, 0.9, 0.22, 3.0, 0.45, frontWallZ);
+    this.pushBox(wallGeos, 2.0, 1.15, 0.22, 3.0, 2.925, frontWallZ);
+    this.pushBox(wallGeos, 0.3, 3.5, 0.22, 3.85, 1.75, frontWallZ);
 
-    // Fasad Lantai 2 TYOS.NET (z = +7.0, y: 3.5 .. 6.7)
-    this.pushBox(wallGeos, w, 0.85, 0.22, 0, f2Y + 0.425, halfD);
-    this.pushBox(wallGeos, w, 0.85, 0.22, 0, ceilY - 0.425, halfD);
-    this.pushBox(wallGeos, 0.65, 1.5, 0.22, -3.675, f2Y + 1.6, halfD);
-    this.pushBox(wallGeos, 0.65, 1.5, 0.22, 3.675, f2Y + 1.6, halfD);
+    // Fasad Lantai 2 TYOS.NET (muka dalam z = +7.0, y: 3.5 .. 6.7)
+    this.pushBox(wallGeos, w, 0.85, 0.22, 0, f2Y + 0.425, frontWallZ);
+    this.pushBox(wallGeos, w, 0.85, 0.22, 0, ceilY - 0.425, frontWallZ);
+    this.pushBox(wallGeos, 0.65, 1.5, 0.22, -3.675, f2Y + 1.6, frontWallZ);
+    this.pushBox(wallGeos, 0.65, 1.5, 0.22, 3.675, f2Y + 1.6, frontWallZ);
     const wallMesh = this.mergeGeos(wallGeos, wallMat);
     scene.add(wallMesh);
 
     const mullionGeos: THREE.BufferGeometry[] = [];
-    this.pushBox(mullionGeos, 0.08, 1.45, 0.12, -1.55, 1.625, halfD);
-    this.pushBox(mullionGeos, 0.08, 2.35, 0.24, 0.42, 1.175, halfD);
-    this.pushBox(mullionGeos, 0.08, 2.35, 0.24, 1.98, 1.175, halfD);
-    this.pushBox(mullionGeos, 0.08, 1.5, 0.12, -1.1, f2Y + 1.6, halfD);
-    this.pushBox(mullionGeos, 0.08, 1.5, 0.12, 1.1, f2Y + 1.6, halfD);
+    this.pushBox(mullionGeos, 0.08, 1.45, 0.12, -1.55, 1.625, frontWallZ);
+    this.pushBox(mullionGeos, 0.08, 2.35, 0.24, 0.42, 1.175, frontWallZ);
+    this.pushBox(mullionGeos, 0.08, 2.35, 0.24, 1.98, 1.175, frontWallZ);
+    this.pushBox(mullionGeos, 0.08, 1.5, 0.12, -1.1, f2Y + 1.6, frontWallZ);
+    this.pushBox(mullionGeos, 0.08, 1.5, 0.12, 1.1, f2Y + 1.6, frontWallZ);
     const mullionMesh = this.mergeGeos(mullionGeos, mullionMat);
     scene.add(mullionMesh);
 
     const glassGeos: THREE.BufferGeometry[] = [];
-    this.pushBox(glassGeos, 3.9, 1.45, 0.04, -1.55, 1.625, halfD);
-    this.pushBox(glassGeos, 1.7, 1.45, 0.04, 2.85, 1.625, halfD);
-    this.pushBox(glassGeos, 6.7, 1.5, 0.04, 0, f2Y + 1.6, halfD);
+    this.pushBox(glassGeos, 3.9, 1.45, 0.04, -1.55, 1.625, frontWallZ);
+    this.pushBox(glassGeos, 1.7, 1.45, 0.04, 2.85, 1.625, frontWallZ);
+    this.pushBox(glassGeos, 6.7, 1.5, 0.04, 0, f2Y + 1.6, frontWallZ);
     const glassMesh = this.mergeGeos(glassGeos, glassMat);
     scene.add(glassMesh);
 
     // Daun Pintu Terbuka TYOS.NET
     const openDoorLeaf = new THREE.Group();
-    openDoorLeaf.position.set(1.94, 0, halfD - 0.08);
+    openDoorLeaf.position.set(1.94, 0, frontWallZ - 0.08);
     openDoorLeaf.rotation.y = 1.35;
     const doorFrameMesh = new THREE.Mesh(
       new THREE.BoxGeometry(1.42, 2.3, 0.06),
@@ -201,11 +209,11 @@ export class RoomBuilder {
     scene.add(openDoorLeaf);
 
     this.sightBlockers.push(wallMesh, mullionMesh, glassMesh, openDoorLeaf);
-    this.addCollider(1.79, 7.62, 0.38, 1.44, 0, 2.35);
+    this.addCollider(1.79, 7.73, 0.38, 1.44, 0, 2.35);
 
     // 5. PAPAN GANTUNGAN OPEN / CLOSED
     this.doorSignGroup = new THREE.Group();
-    this.doorSignGroup.position.set(-0.15, 1.52, halfD);
+    this.doorSignGroup.position.set(-0.15, 1.52, frontWallZ);
 
     const peg = new THREE.Mesh(
       new THREE.CylinderGeometry(0.015, 0.015, 0.28, 8),
@@ -271,7 +279,7 @@ export class RoomBuilder {
     this.doorSignGroup.add(this.doorSignPivot);
     scene.add(this.doorSignGroup);
 
-    // 6. EKSTERIOR DERETAN 3 RUKO KEMBAR 1:1 (8m + 8m + 8m = 24m) & JALAN RAYA
+    // 6. EKSTERIOR DERETAN 3 RUKO KEMBAR 1:1 & JALAN RAYA
     this.buildRukoExterior(
       scene,
       ceilY,
@@ -286,25 +294,25 @@ export class RoomBuilder {
     this.buildInteriorProps(scene, f2Y, ceilY, halfW, halfD);
     this.buildOpCounter(scene);
 
-    // 8. PREVIEW KOTAK BUILD
+    // 8. PREVIEW KOTAK BUILD (DINAMIS SESUAI FOOTPRINT UNIT)
     this.hoverGroup = new THREE.Group();
     this.hoverMat = new THREE.MeshBasicMaterial({
       color: "#22c55e",
       transparent: true,
       opacity: 0.28,
     });
-    const baseBox = new THREE.Mesh(
-      new THREE.BoxGeometry(state.cellSize * 0.92, 0.05, state.cellSize * 0.92),
+    this.hoverBaseMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 0.05, 1),
       this.hoverMat,
     );
     this.arrowMat = new THREE.MeshBasicMaterial({ color: "#fbbf24" });
-    const frontMarker = new THREE.Mesh(
-      new THREE.BoxGeometry(state.cellSize * 0.7, 0.07, 0.16),
+    this.hoverArrowMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 0.07, 0.16),
       this.arrowMat,
     );
-    frontMarker.position.set(0, 0.02, -state.cellSize * 0.36);
+    this.hoverArrowMesh.position.set(0, 0.02, -0.4);
 
-    this.hoverGroup.add(baseBox, frontMarker);
+    this.hoverGroup.add(this.hoverBaseMesh, this.hoverArrowMesh);
     this.hoverGroup.visible = false;
     scene.add(this.hoverGroup);
 
@@ -379,19 +387,19 @@ export class RoomBuilder {
       const topY = (i + 1) * stepH;
       const cz = -1.0 - (i + 0.5) * stepD;
       const depth = i === steps - 1 ? stepD : stepD + 0.02;
-      this.pushBox(stepGeos, 1.5, topY, depth, -3.225, topY / 2, cz);
+      this.pushBox(stepGeos, 1.38, topY, depth, -3.3, topY / 2, cz);
     }
 
-    this.pushBox(stepGeos, 1.55, 0.2, 1.8, -3.225, f2Y - 0.1, -6.1);
+    this.pushBox(stepGeos, 1.45, 0.2, 1.8, -3.275, f2Y - 0.1, -6.1);
 
-    this.pushBox(steelGeos, 0.1, f2Y, 6.0, -2.45, f2Y / 2, -4.0);
-    this.addCollider(-2.45, -4.0, 0.16, 6.0, 0, f2Y - 0.1);
+    this.pushBox(steelGeos, 0.1, f2Y, 6.0, -2.55, f2Y / 2, -4.0);
+    this.addCollider(-2.55, -4.0, 0.12, 6.0, 0, f2Y - 0.1);
 
-    this.pushBox(steelGeos, 0.08, 0.95, 4.4, -2.45, f2Y + 0.475, -3.0);
-    this.addCollider(-2.45, -3.0, 0.14, 4.4, f2Y, f2Y + 1.5);
+    this.pushBox(steelGeos, 0.08, 0.95, 4.4, -2.55, f2Y + 0.475, -3.0);
+    this.addCollider(-2.55, -3.0, 0.12, 4.4, f2Y, f2Y + 1.5);
 
-    this.pushBox(steelGeos, 1.55, 0.95, 0.08, -3.225, f2Y + 0.475, -0.8);
-    this.addCollider(-3.225, -0.8, 1.55, 0.14, f2Y, f2Y + 1.5);
+    this.pushBox(steelGeos, 1.45, 0.95, 0.08, -3.275, f2Y + 0.475, -0.8);
+    this.addCollider(-3.275, -0.8, 1.45, 0.12, f2Y, f2Y + 1.5);
 
     scene.add(
       this.mergeGeos(
@@ -434,13 +442,14 @@ export class RoomBuilder {
     const cableGeos: THREE.BufferGeometry[] = [];
 
     const totalBlockH = ceilY + 0.55; // 7.25m
+    const frontWallZ = halfD + 0.11; // 7.11
+    const backWallZ = -halfD - 0.11; // -7.11
 
     // =========================================================================
-    // 1. RUKO KIRI (x: -12.0 .. -4.0, lebar 8.0m) — COFFEE SHOP "KOPI AKAR"
+    // 1. RUKO KIRI (x: -12.22 .. -4.22) — COFFEE SHOP "KOPI AKAR"
     // =========================================================================
-    const cafeCenterX = -8.0;
-    // Dinding luar kiri, belakang, dan partisi ruang belakang (z = 0.5)
-    this.pushBox(cafeWallGeos, 0.22, ceilY, 14.0, -12.0, ceilY / 2, 0);
+    const cafeCenterX = -8.11;
+    this.pushBox(cafeWallGeos, 0.22, ceilY, 14.44, -12.11, ceilY / 2, 0);
     this.pushBox(
       cafeWallGeos,
       8.0,
@@ -448,14 +457,12 @@ export class RoomBuilder {
       0.22,
       cafeCenterX,
       ceilY / 2,
-      -halfD,
+      backWallZ,
     );
     this.pushBox(cafeWallGeos, 7.8, 3.45, 0.2, cafeCenterX, 1.725, 0.5);
-    // Plafon lantai 1 & latar hangat lantai 2
     this.pushBox(cafeWallGeos, 7.8, 0.16, 13.8, cafeCenterX, f2Y - 0.08, 0);
     this.pushBox(woodGeos, 7.8, 3.0, 0.1, cafeCenterX, f2Y + 1.6, 5.2);
 
-    // Lantai keramik kayu hangat Coffee Shop
     const cafeFloor = new THREE.Mesh(
       new THREE.PlaneGeometry(7.8, 13.8),
       new THREE.MeshLambertMaterial({
@@ -466,49 +473,55 @@ export class RoomBuilder {
     cafeFloor.position.set(cafeCenterX, 0.005, 0);
     extGroup.add(cafeFloor);
 
-    // Fasad Lantai 1 Coffee Shop (z = +7.0): Pintu terbuka di x: -6.9 .. -5.1 (lebar 1.8m)
-    this.pushBox(cafeWallGeos, 0.5, 3.5, 0.22, -11.75, 1.75, halfD); // Pilar kiri
-    this.pushBox(cafeWallGeos, 4.6, 0.9, 0.22, -9.2, 0.45, halfD); // Bawah jendela kiri
-    this.pushBox(cafeWallGeos, 4.6, 1.15, 0.22, -9.2, 2.925, halfD); // Atas jendela kiri
-    this.pushBox(cafeWallGeos, 1.8, 1.15, 0.22, -6.0, 2.925, halfD); // Atas pintu
-    this.pushBox(cafeWallGeos, 1.1, 0.9, 0.22, -4.55, 0.45, halfD); // Bawah jendela kanan
-    this.pushBox(cafeWallGeos, 1.1, 1.15, 0.22, -4.55, 2.925, halfD); // Atas jendela kanan
+    // Fasad Lantai 1 Coffee Shop
+    this.pushBox(cafeWallGeos, 0.5, 3.5, 0.22, -11.75, 1.75, frontWallZ);
+    this.pushBox(cafeWallGeos, 4.6, 0.9, 0.22, -9.2, 0.45, frontWallZ);
+    this.pushBox(cafeWallGeos, 4.6, 1.15, 0.22, -9.2, 2.925, frontWallZ);
+    this.pushBox(cafeWallGeos, 1.8, 1.15, 0.22, -6.0, 2.925, frontWallZ);
+    this.pushBox(cafeWallGeos, 0.9, 0.9, 0.22, -4.65, 0.45, frontWallZ);
+    this.pushBox(cafeWallGeos, 0.9, 1.15, 0.22, -4.65, 2.925, frontWallZ);
 
-    // Kaca & Kusen Fasad Lantai 1 & 2 Coffee Shop (1:1 identik dengan TYOS.NET)
-    this.pushBox(extGlassGeos, 4.6, 1.45, 0.04, -9.2, 1.625, halfD);
-    this.pushBox(extGlassGeos, 1.1, 1.45, 0.04, -4.55, 1.625, halfD);
-    this.pushBox(extMullionGeos, 0.08, 1.45, 0.12, -9.2, 1.625, halfD);
-    this.pushBox(extMullionGeos, 0.08, 2.35, 0.24, -6.9, 1.175, halfD);
-    this.pushBox(extMullionGeos, 0.08, 2.35, 0.24, -5.1, 1.175, halfD);
+    this.pushBox(extGlassGeos, 4.6, 1.45, 0.04, -9.2, 1.625, frontWallZ);
+    this.pushBox(extGlassGeos, 0.9, 1.45, 0.04, -4.65, 1.625, frontWallZ);
+    this.pushBox(extMullionGeos, 0.08, 1.45, 0.12, -9.2, 1.625, frontWallZ);
+    this.pushBox(extMullionGeos, 0.08, 2.35, 0.24, -6.9, 1.175, frontWallZ);
+    this.pushBox(extMullionGeos, 0.08, 2.35, 0.24, -5.1, 1.175, frontWallZ);
 
-    // Fasad Lantai 2 Coffee Shop (1:1 identik)
+    // Fasad Lantai 2 Coffee Shop
     this.pushBox(
       cafeWallGeos,
-      8.0,
+      7.8,
       0.85,
       0.22,
       cafeCenterX,
       f2Y + 0.425,
-      halfD,
+      frontWallZ,
     );
     this.pushBox(
       cafeWallGeos,
-      8.0,
+      7.8,
       0.85,
       0.22,
       cafeCenterX,
       ceilY - 0.425,
-      halfD,
+      frontWallZ,
     );
-    this.pushBox(cafeWallGeos, 0.65, 1.5, 0.22, -11.675, f2Y + 1.6, halfD);
-    this.pushBox(cafeWallGeos, 0.65, 1.5, 0.22, -4.325, f2Y + 1.6, halfD);
-    this.pushBox(extGlassGeos, 6.7, 1.5, 0.04, cafeCenterX, f2Y + 1.6, halfD);
-    this.pushBox(extMullionGeos, 0.08, 1.5, 0.12, -9.1, f2Y + 1.6, halfD);
-    this.pushBox(extMullionGeos, 0.08, 1.5, 0.12, -6.9, f2Y + 1.6, halfD);
+    this.pushBox(cafeWallGeos, 0.65, 1.5, 0.22, -11.675, f2Y + 1.6, frontWallZ);
+    this.pushBox(cafeWallGeos, 0.55, 1.5, 0.22, -4.48, f2Y + 1.6, frontWallZ);
+    this.pushBox(
+      extGlassGeos,
+      6.6,
+      1.5,
+      0.04,
+      cafeCenterX,
+      f2Y + 1.6,
+      frontWallZ,
+    );
+    this.pushBox(extMullionGeos, 0.08, 1.5, 0.12, -9.1, f2Y + 1.6, frontWallZ);
+    this.pushBox(extMullionGeos, 0.08, 1.5, 0.12, -6.9, f2Y + 1.6, frontWallZ);
 
-    // Daun pintu terbuka Coffee Shop
     const cafeDoorLeaf = new THREE.Group();
-    cafeDoorLeaf.position.set(-5.14, 0, halfD - 0.08);
+    cafeDoorLeaf.position.set(-5.14, 0, frontWallZ - 0.08);
     cafeDoorLeaf.rotation.y = 1.35;
     const cafeDoorFrame = new THREE.Mesh(
       new THREE.BoxGeometry(1.5, 2.3, 0.06),
@@ -523,15 +536,12 @@ export class RoomBuilder {
     cafeDoorLeaf.add(cafeDoorFrame, cafeDoorGlass);
     extGroup.add(cafeDoorLeaf);
 
-    // Interior Coffee Shop: Bar Kopi, Mesin Espresso, Menu Board & Meja Bistro
-    this.pushBox(woodGeos, 4.0, 1.02, 0.72, -9.2, 0.51, 2.65); // Meja Bar Kopi
-    this.pushBox(darkMetalGeos, 4.1, 0.06, 0.78, -9.2, 1.05, 2.65); // Top Bar
-    this.pushBox(lightMetalGeos, 0.72, 0.44, 0.44, -9.9, 1.3, 2.65); // Mesin Espresso
-    this.pushBox(darkMetalGeos, 0.24, 0.34, 0.24, -8.8, 1.25, 2.65); // Grinder Kopi
-    // Rak cangkir diturunkan ke bawah papan menu agar teks menu tetap terlihat
+    this.pushBox(woodGeos, 4.0, 1.02, 0.72, -9.2, 0.51, 2.65);
+    this.pushBox(darkMetalGeos, 4.1, 0.06, 0.78, -9.2, 1.05, 2.65);
+    this.pushBox(lightMetalGeos, 0.72, 0.44, 0.44, -9.9, 1.3, 2.65);
+    this.pushBox(darkMetalGeos, 0.24, 0.34, 0.24, -8.8, 1.25, 2.65);
     this.pushBox(woodGeos, 3.6, 0.08, 0.28, -9.2, 1.35, 0.75);
 
-    // Papan Menu Coffee Shop di dinding partisi z = 0.62
     const cafeMenuPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(2.6, 1.2),
       new THREE.MeshBasicMaterial({ map: this.createCafeMenuTexture() }),
@@ -539,7 +549,6 @@ export class RoomBuilder {
     cafeMenuPlane.position.set(-9.2, 2.25, 0.62);
     extGroup.add(cafeMenuPlane);
 
-    // 2 Set Meja Bistro Indoor + 1 Set di Teras (mepet jendela, trotoar tetap plong)
     const cafeTableSpots: Array<{
       tx: number;
       tz: number;
@@ -549,7 +558,7 @@ export class RoomBuilder {
     }> = [
       { tx: -10.3, tz: 4.9, cx: -10.3, cz: 4.15, baseY: 0 },
       { tx: -8.0, tz: 5.1, cx: -8.0, cz: 4.35, baseY: 0 },
-      { tx: -9.6, tz: 8.05, cx: -10.35, cz: 8.05, baseY: 0.04 }, // Teras depan jendela
+      { tx: -9.6, tz: 8.05, cx: -10.35, cz: 8.05, baseY: 0.04 },
     ];
     for (const spot of cafeTableSpots) {
       this.pushBox(
@@ -579,7 +588,6 @@ export class RoomBuilder {
         spot.baseY + 0.02,
         spot.tz,
       );
-      // Kursi Bistro
       this.pushBox(
         woodGeos,
         0.44,
@@ -608,7 +616,6 @@ export class RoomBuilder {
       );
     }
 
-    // Neon Sign KOPI AKAR di kanopi kiri
     this.cafeSignMat = new THREE.MeshBasicMaterial({
       map: this.createShopBannerTexture(
         "KOPI AKAR — COFFEE & ROAST",
@@ -626,10 +633,10 @@ export class RoomBuilder {
     extGroup.add(cafeNeonFace);
 
     // =========================================================================
-    // 2. RUKO KANAN (x: +4.0 .. +12.0, lebar 8.0m) — FAST FOOD "FAST BITE 24H"
+    // 2. RUKO KANAN (x: +4.22 .. +12.22) — FAST FOOD "FAST BITE 24H"
     // =========================================================================
-    const foodCenterX = 8.0;
-    this.pushBox(foodWallGeos, 0.22, ceilY, 14.0, 12.0, ceilY / 2, 0);
+    const foodCenterX = 8.11;
+    this.pushBox(foodWallGeos, 0.22, ceilY, 14.44, 12.11, ceilY / 2, 0);
     this.pushBox(
       foodWallGeos,
       8.0,
@@ -637,13 +644,12 @@ export class RoomBuilder {
       0.22,
       foodCenterX,
       ceilY / 2,
-      -halfD,
+      backWallZ,
     );
     this.pushBox(foodWallGeos, 7.8, 3.45, 0.2, foodCenterX, 1.725, 0.5);
     this.pushBox(foodWallGeos, 7.8, 0.16, 13.8, foodCenterX, f2Y - 0.08, 0);
     this.pushBox(yellowGeos, 7.8, 3.0, 0.1, foodCenterX, f2Y + 1.6, 5.2);
 
-    // Lantai keramik catur terang Fast Food
     const foodFloor = new THREE.Mesh(
       new THREE.PlaneGeometry(7.8, 13.8),
       new THREE.MeshLambertMaterial({
@@ -654,49 +660,53 @@ export class RoomBuilder {
     foodFloor.position.set(foodCenterX, 0.005, 0);
     extGroup.add(foodFloor);
 
-    // Fasad Lantai 1 Fast Food (z = +7.0): Pintu terbuka di x: +5.1 .. +6.9 (lebar 1.8m)
-    this.pushBox(foodWallGeos, 1.1, 0.9, 0.22, 4.55, 0.45, halfD);
-    this.pushBox(foodWallGeos, 1.1, 1.15, 0.22, 4.55, 2.925, halfD);
-    this.pushBox(foodWallGeos, 1.8, 1.15, 0.22, 6.0, 2.925, halfD);
-    this.pushBox(foodWallGeos, 4.6, 0.9, 0.22, 9.2, 0.45, halfD);
-    this.pushBox(foodWallGeos, 4.6, 1.15, 0.22, 9.2, 2.925, halfD);
-    this.pushBox(foodWallGeos, 0.5, 3.5, 0.22, 11.75, 1.75, halfD);
+    this.pushBox(foodWallGeos, 0.9, 0.9, 0.22, 4.65, 0.45, frontWallZ);
+    this.pushBox(foodWallGeos, 0.9, 1.15, 0.22, 4.65, 2.925, frontWallZ);
+    this.pushBox(foodWallGeos, 1.8, 1.15, 0.22, 6.0, 2.925, frontWallZ);
+    this.pushBox(foodWallGeos, 4.6, 0.9, 0.22, 9.2, 0.45, frontWallZ);
+    this.pushBox(foodWallGeos, 4.6, 1.15, 0.22, 9.2, 2.925, frontWallZ);
+    this.pushBox(foodWallGeos, 0.5, 3.5, 0.22, 11.75, 1.75, frontWallZ);
 
-    // Kaca & Kusen Fasad Lantai 1 & 2 Fast Food (1:1 identik)
-    this.pushBox(extGlassGeos, 1.1, 1.45, 0.04, 4.55, 1.625, halfD);
-    this.pushBox(extGlassGeos, 4.6, 1.45, 0.04, 9.2, 1.625, halfD);
-    this.pushBox(extMullionGeos, 0.08, 2.35, 0.24, 5.1, 1.175, halfD);
-    this.pushBox(extMullionGeos, 0.08, 2.35, 0.24, 6.9, 1.175, halfD);
-    this.pushBox(extMullionGeos, 0.08, 1.45, 0.12, 9.2, 1.625, halfD);
+    this.pushBox(extGlassGeos, 0.9, 1.45, 0.04, 4.65, 1.625, frontWallZ);
+    this.pushBox(extGlassGeos, 4.6, 1.45, 0.04, 9.2, 1.625, frontWallZ);
+    this.pushBox(extMullionGeos, 0.08, 2.35, 0.24, 5.1, 1.175, frontWallZ);
+    this.pushBox(extMullionGeos, 0.08, 2.35, 0.24, 6.9, 1.175, frontWallZ);
+    this.pushBox(extMullionGeos, 0.08, 1.45, 0.12, 9.2, 1.625, frontWallZ);
 
-    // Fasad Lantai 2 Fast Food (1:1 identik)
     this.pushBox(
       foodWallGeos,
-      8.0,
+      7.8,
       0.85,
       0.22,
       foodCenterX,
       f2Y + 0.425,
-      halfD,
+      frontWallZ,
     );
     this.pushBox(
       foodWallGeos,
-      8.0,
+      7.8,
       0.85,
       0.22,
       foodCenterX,
       ceilY - 0.425,
-      halfD,
+      frontWallZ,
     );
-    this.pushBox(foodWallGeos, 0.65, 1.5, 0.22, 4.325, f2Y + 1.6, halfD);
-    this.pushBox(foodWallGeos, 0.65, 1.5, 0.22, 11.675, f2Y + 1.6, halfD);
-    this.pushBox(extGlassGeos, 6.7, 1.5, 0.04, foodCenterX, f2Y + 1.6, halfD);
-    this.pushBox(extMullionGeos, 0.08, 1.5, 0.12, 6.9, f2Y + 1.6, halfD);
-    this.pushBox(extMullionGeos, 0.08, 1.5, 0.12, 9.1, f2Y + 1.6, halfD);
+    this.pushBox(foodWallGeos, 0.55, 1.5, 0.22, 4.48, f2Y + 1.6, frontWallZ);
+    this.pushBox(foodWallGeos, 0.65, 1.5, 0.22, 11.675, f2Y + 1.6, frontWallZ);
+    this.pushBox(
+      extGlassGeos,
+      6.6,
+      1.5,
+      0.04,
+      foodCenterX,
+      f2Y + 1.6,
+      frontWallZ,
+    );
+    this.pushBox(extMullionGeos, 0.08, 1.5, 0.12, 6.9, f2Y + 1.6, frontWallZ);
+    this.pushBox(extMullionGeos, 0.08, 1.5, 0.12, 9.1, f2Y + 1.6, frontWallZ);
 
-    // Daun pintu terbuka Fast Food
     const foodDoorLeaf = new THREE.Group();
-    foodDoorLeaf.position.set(6.86, 0, halfD - 0.08);
+    foodDoorLeaf.position.set(6.86, 0, frontWallZ - 0.08);
     foodDoorLeaf.rotation.y = 1.35;
     const foodDoorFrame = new THREE.Mesh(
       new THREE.BoxGeometry(1.5, 2.3, 0.06),
@@ -711,13 +721,11 @@ export class RoomBuilder {
     foodDoorLeaf.add(foodDoorFrame, foodDoorGlass);
     extGroup.add(foodDoorLeaf);
 
-    // Interior Fast Food: Ordering Counter, Kasir, Menu Backlit & Meja Makan
-    this.pushBox(redGeos, 4.2, 0.96, 0.74, 8.9, 0.48, 2.5); // Meja Kasir Merah
-    this.pushBox(whiteGeos, 4.28, 0.08, 0.8, 8.9, 1.0, 2.5); // Top Meja Putih
-    this.pushBox(darkMetalGeos, 0.36, 0.28, 0.32, 8.8, 1.18, 2.55); // Mesin Kasir POS
-    this.pushBox(yellowGeos, 0.36, 0.22, 0.32, 9.6, 1.15, 2.55); // Penghangat Kentang/Ayam
+    this.pushBox(redGeos, 4.2, 0.96, 0.74, 8.9, 0.48, 2.5);
+    this.pushBox(whiteGeos, 4.28, 0.08, 0.8, 8.9, 1.0, 2.5);
+    this.pushBox(darkMetalGeos, 0.36, 0.28, 0.32, 8.8, 1.18, 2.55);
+    this.pushBox(yellowGeos, 0.36, 0.22, 0.32, 9.6, 1.15, 2.55);
 
-    // Papan Menu Menyala Fast Food di dinding partisi z = 0.62
     const foodMenuPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 1.15),
       new THREE.MeshBasicMaterial({ map: this.createFastFoodMenuTexture() }),
@@ -725,7 +733,6 @@ export class RoomBuilder {
     foodMenuPlane.position.set(8.9, 2.35, 0.62);
     extGroup.add(foodMenuPlane);
 
-    // 2 Set Meja Makan Fast Food
     const foodTableSpots: Array<{
       tx: number;
       tz: number;
@@ -742,7 +749,6 @@ export class RoomBuilder {
       this.pushBox(lightMetalGeos, 0.36, 0.45, 0.36, spot.cx, 0.225, spot.cz);
     }
 
-    // Neon Sign FAST BITE 24H di kanopi kanan
     this.foodSignMat = new THREE.MeshBasicMaterial({
       map: this.createShopBannerTexture(
         "FAST BITE — BURGER & CHICKEN",
@@ -760,9 +766,9 @@ export class RoomBuilder {
     extGroup.add(foodNeonFace);
 
     // =========================================================================
-    // 3. STRUKTUR ATAP, KANOPI & PILAR SERAGAM 3 RUKO (24.4m: x -12.2 .. +12.2)
+    // 3. STRUKTUR ATAP, KANOPI & PILAR SERAGAM 3 RUKO
     // =========================================================================
-    for (const pillarX of [-12.0, -4.0, 4.0, 12.0]) {
+    for (const pillarX of [-12.11, -4.11, 4.11, 12.11]) {
       this.pushBox(
         darkMetalGeos,
         0.34,
@@ -775,12 +781,10 @@ export class RoomBuilder {
       this.addCollider(pillarX, 9.0, 0.34, 0.34);
     }
 
-    // Dak Atap & Kanopi Teras untuk 1 Deret 3 Ruko Kembar (lebar 24.4m)
-    this.pushBox(cafeWallGeos, 24.4, 0.55, 14.3, 0, ceilY + 0.275, 0.1);
-    this.pushBox(darkMetalGeos, 24.4, 0.22, 2.3, 0, 3.15, 8.15);
-    this.pushBox(darkMetalGeos, 24.4, 0.18, 0.8, 0, ceilY + 0.08, 7.45);
+    this.pushBox(cafeWallGeos, 24.6, 0.55, 14.5, 0, ceilY + 0.275, 0);
+    this.pushBox(darkMetalGeos, 24.6, 0.22, 2.3, 0, 3.15, 8.15);
+    this.pushBox(darkMetalGeos, 24.6, 0.18, 0.8, 0, ceilY + 0.08, 7.45);
 
-    // Lampu Teras di Bawah Kanopi untuk ketiga ruko
     this.porchLampMat = new THREE.MeshBasicMaterial({ color: "#fef3c7" });
     const porchBulbGeos: THREE.BufferGeometry[] = [];
     for (const px of [-9.5, -6.2, -2.2, 1.2, 3.2, 6.2, 9.5]) {
@@ -789,7 +793,6 @@ export class RoomBuilder {
     }
     extGroup.add(this.mergeGeos(porchBulbGeos, this.porchLampMat));
 
-    // Neon Sign TYOS.NET di atas kanopi tengah
     this.neonSignMat = new THREE.MeshBasicMaterial({
       map: this.createWarnetBannerTexture(),
     });
@@ -802,7 +805,7 @@ export class RoomBuilder {
     extGroup.add(neonFace);
 
     // =========================================================================
-    // 4. TERAS, TROTOAR PLONG 100%, JALAN ASPAL & DETAIL RL (Lebar 32m)
+    // 4. TERAS, TROTOAR PLONG 100%, JALAN ASPAL & DETAIL RL
     // =========================================================================
     const porchTex = this.createTileTexture(
       "#3b4456",
@@ -812,7 +815,7 @@ export class RoomBuilder {
       1,
     );
     const porch = new THREE.Mesh(
-      new THREE.BoxGeometry(24.4, 0.04, 2.2),
+      new THREE.BoxGeometry(24.6, 0.04, 2.2),
       new THREE.MeshLambertMaterial({ map: porchTex }),
     );
     porch.position.set(0, 0.02, 8.1);
@@ -858,7 +861,6 @@ export class RoomBuilder {
     );
     oppSidewalk.position.set(0, 0.06, 19.0);
 
-    // Marka Jalan Putus-Putus (jeda di area zebra cross x = -3.4)
     for (let sx = -14; sx <= 14; sx += 3.4) {
       if (sx > -5.2 && sx < -1.6) continue;
       const stripe = new THREE.PlaneGeometry(1.6, 0.15);
@@ -867,7 +869,6 @@ export class RoomBuilder {
       yellowGeos.push(stripe);
     }
 
-    // Zebra Cross melintang dari trotoar depan (z=11.8) ke seberang (z=17.8) di x = -3.4
     for (let zz = 12.45; zz <= 17.15; zz += 0.94) {
       const zebra = new THREE.PlaneGeometry(2.4, 0.45);
       zebra.rotateX(-Math.PI / 2);
@@ -875,14 +876,12 @@ export class RoomBuilder {
       whiteGeos.push(zebra);
     }
 
-    // Tong Sampah (mepet sudut teras dekat pilar, TIDAK di tengah trotoar)
     for (const binX of [3.45, 11.35]) {
       this.pushBox(foliageGeos, 0.4, 0.62, 0.4, binX, 0.04 + 0.31, 8.85);
       this.pushBox(darkMetalGeos, 0.44, 0.12, 0.44, binX, 0.04 + 0.68, 8.85);
       this.addCollider(binX, 8.85, 0.44, 0.44);
     }
 
-    // 3 Tiang Lampu Jalan PJU mepet kanstin tepi jalan (z = 11.66)
     this.streetLampBulbMat = new THREE.MeshBasicMaterial({ color: "#fef08a" });
     const streetBulbGeos: THREE.BufferGeometry[] = [];
     for (const lx of [-8.0, 0.2, 8.0]) {
@@ -897,15 +896,13 @@ export class RoomBuilder {
     }
     extGroup.add(this.mergeGeos(streetBulbGeos, this.streetLampBulbMat));
 
-    // 2 Tiang Listrik PLN Beton + Kotak Trafo + Kabel Melintang (x = -12.4 dan +12.4, z = 11.66)
     for (const poleX of [-12.4, 12.4]) {
       this.pushBox(lightMetalGeos, 0.22, 6.2, 0.22, poleX, 0.12 + 3.1, 11.66);
       this.pushBox(darkMetalGeos, 1.1, 0.08, 0.08, poleX, 5.85, 11.66);
       this.pushBox(darkMetalGeos, 1.1, 0.08, 0.08, poleX, 5.45, 11.66);
-      this.pushBox(lightMetalGeos, 0.36, 0.56, 0.28, poleX, 3.6, 11.48); // Kotak Trafo/Panel
+      this.pushBox(lightMetalGeos, 0.36, 0.56, 0.28, poleX, 3.6, 11.48);
       this.addCollider(poleX, 11.66, 0.28, 0.28);
     }
-    // Bentangan kabel listrik melintang sepanjang deretan ruko (x: -13 .. +13)
     for (const cz of [11.25, 11.66, 12.05]) {
       this.pushBox(cableGeos, 26.5, 0.025, 0.025, 0, 5.88, cz);
       this.pushBox(cableGeos, 26.5, 0.025, 0.025, 0, 5.48, cz);
@@ -923,7 +920,6 @@ export class RoomBuilder {
     this.streetLight.position.set(0.2, 4.3, 12.2);
     extGroup.add(this.streetLight);
 
-    // Bangunan Seberang Jalan (4 gedung bertingkat spanning x: -15 .. +15)
     for (let bx = -11.5; bx <= 11.5; bx += 7.6) {
       const h = 5.8 + (Math.abs(Math.round(bx)) % 3);
       this.pushBox(farBuildingGeos, 7.2, h, 3.2, bx, 0.12 + h / 2, 21.4);
@@ -1016,18 +1012,19 @@ export class RoomBuilder {
   ) {
     const props = new THREE.Group();
 
+    // Posisi menempel rata di muka dalam dinding belakang (z = -7.0)
     const tariffTex = this.createTariffPosterTexture();
     const tariffFrame = new THREE.Mesh(
       new THREE.BoxGeometry(2.2, 1.25, 0.04),
       new THREE.MeshLambertMaterial({ color: "#09090b" }),
     );
-    tariffFrame.position.set(0.8, 1.85, -halfD + 0.13);
+    tariffFrame.position.set(0.8, 1.85, -halfD + 0.02);
 
     const tariffFace = new THREE.Mesh(
       new THREE.PlaneGeometry(2.08, 1.14),
       new THREE.MeshBasicMaterial({ map: tariffTex }),
     );
-    tariffFace.position.set(0.8, 1.85, -halfD + 0.155);
+    tariffFace.position.set(0.8, 1.85, -halfD + 0.045);
     props.add(tariffFrame, tariffFace);
 
     for (const cy of [2.9, ceilY - 0.45]) {
@@ -1036,13 +1033,13 @@ export class RoomBuilder {
         new THREE.MeshLambertMaterial({ color: "#18181b" }),
       );
       clockBody.rotation.x = Math.PI / 2;
-      clockBody.position.set(0.8, cy, -halfD + 0.14);
+      clockBody.position.set(0.8, cy, -halfD + 0.03);
 
       const clockDial = new THREE.Mesh(
         new THREE.CircleGeometry(0.18, 16),
         new THREE.MeshBasicMaterial({ color: "#f8fafc" }),
       );
-      clockDial.position.set(0.8, cy, -halfD + 0.168);
+      clockDial.position.set(0.8, cy, -halfD + 0.058);
       props.add(clockBody, clockDial);
     }
 
@@ -1051,6 +1048,7 @@ export class RoomBuilder {
       { title: "NFSMW NIGHT", bg: "#0f172a", accent: "#38bdf8" },
     ];
 
+    // Poster menempel rata di muka dalam dinding kanan (x = +4.0)
     posterThemes.forEach((p, idx) => {
       const tex = this.createGamePosterTexture(p.title, p.bg, p.accent);
       const zPos = -3.0 + idx * 4.5;
@@ -1059,14 +1057,14 @@ export class RoomBuilder {
         new THREE.PlaneGeometry(0.9, 1.3),
         new THREE.MeshBasicMaterial({ map: tex }),
       );
-      rightPoster1.position.set(halfW - 0.125, 1.85, zPos);
+      rightPoster1.position.set(halfW - 0.015, 1.85, zPos);
       rightPoster1.rotation.y = -Math.PI / 2;
 
       const rightPoster2 = new THREE.Mesh(
         new THREE.PlaneGeometry(0.9, 1.3),
         new THREE.MeshBasicMaterial({ map: tex }),
       );
-      rightPoster2.position.set(halfW - 0.125, f2Y + 1.8, zPos);
+      rightPoster2.position.set(halfW - 0.015, f2Y + 1.8, zPos);
       rightPoster2.rotation.y = -Math.PI / 2;
 
       props.add(rightPoster1, rightPoster2);
@@ -1610,10 +1608,17 @@ export class RoomBuilder {
     z: number,
     canPlace: boolean,
     rot: number,
+    widthM = 1.0,
+    depthM = 1.0,
   ) {
     this.hoverGroup.visible = true;
     this.hoverGroup.position.set(x, floor * 3.5 + 0.03, z);
     this.hoverGroup.rotation.y = rot * (Math.PI / 2);
+
+    this.hoverBaseMesh.scale.set(widthM * 0.94, 1, depthM * 0.94);
+    this.hoverArrowMesh.scale.set(widthM * 0.65, 1, 1);
+    this.hoverArrowMesh.position.set(0, 0.02, -depthM * 0.42);
+
     this.hoverMat.color.set(canPlace ? "#22c55e" : "#ef4444");
     this.arrowMat.color.set(canPlace ? "#fbbf24" : "#fca5a5");
   }

@@ -293,7 +293,6 @@ function triggerPaymentNotification(ev: PaymentEvent) {
 }
 
 function renderShopCards() {
-  // Inject filter kategori di atas catalogGrid (1x saja)
   let filterBar = document.getElementById("shop-filter-bar");
   if (!filterBar && catalogGrid.parentElement) {
     filterBar = document.createElement("div");
@@ -330,14 +329,17 @@ function renderShopCards() {
   ).forEach((key) => {
     const info = ITEM_CATALOG[key];
     const isSmall = SMALL_ITEMS.has(key);
+    const sizeLabel = info.footprint
+      ? ` • ${(info.footprint.w * state.cellSize).toFixed(1)}×${(info.footprint.d * state.cellSize).toFixed(1)}m`
+      : "";
     const tierBadge =
       info.stationKind === "console" && info.category === "console"
         ? ` • +$${info.rateBonus}/sesi`
         : info.stationKind === "arcade"
-          ? ` • Arcade +$${info.rateBonus}`
+          ? ` • Arcade +$${info.rateBonus}${sizeLabel}`
           : info.optional
             ? ` • Bonus +$${info.rateBonus}`
-            : ` • Tier ${info.tier}`;
+            : ` • Tier ${info.tier}${sizeLabel}`;
 
     const card = document.createElement("button");
     card.className = "cat-card";
@@ -523,7 +525,14 @@ let isTargetingDoorSign = false;
 let isTargetingOpDesk = false;
 let targetedBoxId: string | null = null;
 let targetedGroundId: string | null = null;
-let hoveredCell: { floor: number; gx: number; gz: number } | null = null;
+let hoveredTarget: {
+  floor: number;
+  cursorGx: number;
+  cursorGz: number;
+  anchorGx: number;
+  anchorGz: number;
+  targetStationKey: string | null;
+} | null = null;
 
 function setPrompt(text: string | null) {
   if (!text) {
@@ -544,7 +553,7 @@ function updateTarget(delta: number) {
     isTargetingOpDesk = false;
     targetedBoxId = null;
     targetedGroundId = null;
-    hoveredCell = null;
+    hoveredTarget = null;
     return;
   }
 
@@ -563,7 +572,7 @@ function updateTarget(delta: number) {
     isTargetingOpDesk = false;
     targetedBoxId = null;
     targetedGroundId = null;
-    hoveredCell = null;
+    hoveredTarget = null;
     room.hideHover();
     setPrompt(
       state.isShopOpen
@@ -585,7 +594,7 @@ function updateTarget(delta: number) {
     isTargetingOpDesk = true;
     targetedBoxId = null;
     targetedGroundId = null;
-    hoveredCell = null;
+    hoveredTarget = null;
     room.hideHover();
     setPrompt("[E] / Klik — Gunakan Komputer OP (WarnetOS)");
     if (feedbackTimer <= 0) {
@@ -605,7 +614,7 @@ function updateTarget(delta: number) {
   ) {
     targetedBoxId = hitBox.id;
     targetedGroundId = null;
-    hoveredCell = null;
+    hoveredTarget = null;
     room.hideHover();
     const label = ITEM_CATALOG[hitBox.item].label;
     setPrompt(`[E] / Klik — Buka Dus (${label})`);
@@ -648,7 +657,7 @@ function updateTarget(delta: number) {
 
   if (hitGround) {
     targetedGroundId = hitGround.id;
-    hoveredCell = null;
+    hoveredTarget = null;
     room.hideHover();
     const label = ITEM_CATALOG[hitGround.item].label;
     setPrompt(`[E] / Klik — Ambil ${label}`);
@@ -659,18 +668,40 @@ function updateTarget(delta: number) {
   targetedGroundId = null;
 
   if (floorPt && floorHit!.distance <= maxReachDist + 0.05) {
-    const { gx, gz } = state.worldToGrid(floorPt.x, floorPt.z);
-    if (state.isValidCell(hitFloor, gx, gz)) {
-      hoveredCell = { floor: hitFloor, gx, gz };
-      const center = state.gridToWorld(gx, gz);
+    const cursorCell = state.worldToGrid(floorPt.x, floorPt.z);
+    const preview = state.getPlacementPreview(hitFloor, floorPt.x, floorPt.z);
+
+    if (preview) {
+      hoveredTarget = {
+        floor: hitFloor,
+        cursorGx: cursorCell.gx,
+        cursorGz: cursorCell.gz,
+        anchorGx: preview.anchorGx,
+        anchorGz: preview.anchorGz,
+        targetStationKey: preview.targetStationKey,
+      };
+
       const heldItem = state.getActiveHandItem();
-      const key = state.getKey(hitFloor, gx, gz);
-      const st = state.stations.get(key);
+      const st = preview.targetStationKey
+        ? state.stations.get(preview.targetStationKey)
+        : undefined;
 
       if (heldItem) {
-        const check = state.canPlaceActiveItem(hitFloor, gx, gz);
-        const previewRot = st ? (st.rot ?? 0) : state.placementRotation;
-        room.updateHover(hitFloor, center.x, center.z, check.ok, previewRot);
+        const check = state.canPlaceActiveItem(
+          hitFloor,
+          preview.anchorGx,
+          preview.anchorGz,
+          preview.targetStationKey,
+        );
+        room.updateHover(
+          hitFloor,
+          preview.centerX,
+          preview.centerZ,
+          check.ok,
+          preview.rot,
+          preview.footprint.w * state.cellSize,
+          preview.footprint.d * state.cellSize,
+        );
         const actionVerb = check.isSwap ? "Tukar/Upgrade" : "Pasang";
         setPrompt(
           check.ok
@@ -679,22 +710,28 @@ function updateTarget(delta: number) {
         );
         if (feedbackTimer <= 0) {
           inspectEl.textContent = check.ok
-            ? `Siap ${actionVerb.toLowerCase()} ${ITEM_CATALOG[heldItem].label} (${previewRot * 90}°)`
+            ? `Siap ${actionVerb.toLowerCase()} ${ITEM_CATALOG[heldItem].label} (${preview.rot * 90}°)`
             : check.reason!;
         }
       } else {
         room.hideHover();
-        const sessions = state.occupiedStations.get(key) ?? [];
+        const sessions = preview.targetStationKey
+          ? (state.occupiedStations.get(preview.targetStationKey) ?? [])
+          : [];
         const activeList = sessions.filter((s) => s.isSeated);
-        if (state.isReservedCell(hitFloor, gx, gz)) {
+
+        if (
+          !st &&
+          state.isReservedCell(hitFloor, cursorCell.gx, cursorCell.gz)
+        ) {
           setPrompt(null);
           if (feedbackTimer <= 0)
-            inspectEl.textContent = "Area Booth OP & Pintu Masuk";
+            inspectEl.textContent = "Area Tangga, Booth OP & Pintu Masuk";
         } else if (!st) {
           setPrompt(null);
           if (feedbackTimer <= 0) {
             inspectEl.textContent =
-              "Slot Kosong — Beli perangkat di Komputer OP";
+              "Lantai Kosong (Sub-Grid 0.5m) — Beli perangkat di Komputer OP";
           }
         } else if (activeList.length > 0) {
           setPrompt(null);
@@ -707,7 +744,7 @@ function updateTarget(delta: number) {
         } else if (state.isOperational(st)) {
           setPrompt("[R] Putar Setup  |  [F] Lepas Komponen");
           if (feedbackTimer <= 0) {
-            const bonus = state.getStationBonus(key);
+            const bonus = state.getStationBonus(preview.targetStationKey!);
             const summary = state.getStationSummaryLabel(st);
             inspectEl.textContent = `${summary} Siap Pakai (${(st.rot ?? 0) * 90}°) — Bonus Tarif: +$${bonus}`;
           }
@@ -722,12 +759,12 @@ function updateTarget(delta: number) {
     }
   }
 
-  hoveredCell = null;
+  hoveredTarget = null;
   room.hideHover();
   setPrompt(state.getActiveHandItem() ? "[R] Putar  |  [G] Drop Barang" : null);
   if (feedbackTimer <= 0) {
     inspectEl.textContent =
-      "Arahkan crosshair ke Meja OP, paket, atau slot lantai...";
+      "Arahkan crosshair ke Meja OP, paket, atau lantai...";
   }
 }
 
@@ -768,14 +805,15 @@ function handlePrimaryAction() {
     return;
   }
 
-  if (hoveredCell) {
+  if (hoveredTarget) {
     const item = state.getActiveHandItem();
     if (!item) return;
     const drop = getFrontDropPoint();
     const res = state.placeActiveItem(
-      hoveredCell.floor,
-      hoveredCell.gx,
-      hoveredCell.gz,
+      hoveredTarget.floor,
+      hoveredTarget.anchorGx,
+      hoveredTarget.anchorGz,
+      hoveredTarget.targetStationKey,
       drop.x,
       drop.z,
     );
@@ -789,9 +827,10 @@ function handlePrimaryAction() {
       }
     } else {
       const check = state.canPlaceActiveItem(
-        hoveredCell.floor,
-        hoveredCell.gx,
-        hoveredCell.gz,
+        hoveredTarget.floor,
+        hoveredTarget.anchorGx,
+        hoveredTarget.anchorGz,
+        hoveredTarget.targetStationKey,
       );
       if (check.reason) showFeedback(check.reason);
     }
@@ -829,17 +868,11 @@ window.addEventListener("keydown", (e) => {
   }
 
   if (e.code === "KeyR") {
-    if (
-      !state.getActiveHandItem() &&
-      hoveredCell &&
-      state.stations.has(
-        state.getKey(hoveredCell.floor, hoveredCell.gx, hoveredCell.gz),
-      )
-    ) {
+    if (!state.getActiveHandItem() && hoveredTarget?.targetStationKey) {
       const res = state.rotateExistingStation(
-        hoveredCell.floor,
-        hoveredCell.gx,
-        hoveredCell.gz,
+        hoveredTarget.floor,
+        hoveredTarget.cursorGx,
+        hoveredTarget.cursorGz,
       );
       showFeedback(res.msg);
     } else {
@@ -856,12 +889,12 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  if (e.code === "KeyF" && hoveredCell) {
+  if (e.code === "KeyF" && hoveredTarget?.targetStationKey) {
     const drop = getFrontDropPoint();
     const res = state.pickupFromStation(
-      hoveredCell.floor,
-      hoveredCell.gx,
-      hoveredCell.gz,
+      hoveredTarget.floor,
+      hoveredTarget.cursorGx,
+      hoveredTarget.cursorGz,
       drop.x,
       drop.z,
     );

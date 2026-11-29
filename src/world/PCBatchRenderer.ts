@@ -417,7 +417,7 @@ export class PCBatchRenderer {
       this.max,
     );
 
-    // PlayStation 2, 3, 4, 5
+    // PlayStation 2, 3, 4, 5 & Stick Nganggur di Meja TV
     this.registerPool(
       "ps2_body",
       new THREE.BoxGeometry(0.24, 0.08, 0.3),
@@ -466,37 +466,55 @@ export class PCBatchRenderer {
       rgbCyan,
       this.max,
     );
+    this.registerPool(
+      "console_pad_idle",
+      new THREE.BoxGeometry(0.15, 0.032, 0.09),
+      matteBlack,
+      this.max * 2,
+    );
 
-    // Sofa Single (1P) & Sofa Double (2P)
+    // Sofa Single (1P) & Sofa Double (2P) — permukaan bantalan pas di 0.42m
     const sofaSingleMat = new THREE.MeshLambertMaterial({ color: "#b45309" });
     const sofaDoubleMat = new THREE.MeshLambertMaterial({ color: "#991b1b" });
     this.registerPool(
+      "sofa_1_base",
+      new THREE.BoxGeometry(0.8, 0.16, 0.64),
+      steelDark,
+      this.max,
+    );
+    this.registerPool(
       "sofa_1_seat",
-      new THREE.BoxGeometry(0.82, 0.26, 0.68),
+      new THREE.BoxGeometry(0.84, 0.26, 0.68),
       sofaSingleMat,
       this.max,
     );
     this.registerPool(
       "sofa_1_back",
-      new THREE.BoxGeometry(0.82, 0.44, 0.16),
+      new THREE.BoxGeometry(0.84, 0.54, 0.16),
       sofaSingleMat,
       this.max,
     );
     this.registerPool(
+      "sofa_2_base",
+      new THREE.BoxGeometry(1.5, 0.16, 0.64),
+      steelDark,
+      this.max,
+    );
+    this.registerPool(
       "sofa_2_seat",
-      new THREE.BoxGeometry(1.52, 0.26, 0.68),
+      new THREE.BoxGeometry(1.54, 0.26, 0.68),
       sofaDoubleMat,
       this.max,
     );
     this.registerPool(
       "sofa_2_back",
-      new THREE.BoxGeometry(1.52, 0.44, 0.16),
+      new THREE.BoxGeometry(1.54, 0.54, 0.16),
       sofaDoubleMat,
       this.max,
     );
     this.registerPool(
       "sofa_2_arm",
-      new THREE.BoxGeometry(0.14, 0.38, 0.68),
+      new THREE.BoxGeometry(0.14, 0.46, 0.68),
       sofaDoubleMat,
       this.max * 2,
     );
@@ -843,25 +861,54 @@ export class PCBatchRenderer {
           ctx.fillRect(ox + 10 + (l % 3) * 4, 10 + l * 7, 24, 3);
         }
       } else if (type === "console_play") {
-        // Split-screen / bola / fighting di TV Console
+        // Lapangan bola / arena 2P di TV Console + scoreboard & bola
         ctx.fillStyle = "#15803d";
         ctx.fillRect(ox, 0, 64, 64);
+        ctx.fillStyle = "#166534";
+        ctx.fillRect(ox, 16, 64, 16);
+        ctx.fillRect(ox, 48, 64, 16);
         ctx.strokeStyle = "#ffffff";
-        ctx.strokeRect(ox + 6, 6, 52, 52);
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ox + 5, 11, 54, 48);
+        ctx.beginPath();
+        ctx.moveTo(ox + 32, 11);
+        ctx.lineTo(ox + 32, 59);
+        ctx.stroke();
+        // Scoreboard atas
+        ctx.fillStyle = "#09090b";
+        ctx.fillRect(ox + 18, 2, 28, 7);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(ox + 20, 4, 8, 3);
+        ctx.fillStyle = "#f43f5e";
+        ctx.fillRect(ox + 36, 4, 8, 3);
+        // Pemain P1, P2 & Bola
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(ox + 14 + f * 4, 24, 6, 7);
+        ctx.fillStyle = "#f43f5e";
+        ctx.fillRect(ox + 44 - f * 3, 36, 6, 7);
         ctx.fillStyle = "#facc15";
-        ctx.fillRect(ox + 16 + f * 6, 26, 6, 6);
-        ctx.fillStyle = "#ef4444";
-        ctx.fillRect(ox + 42 - f * 4, 32, 6, 6);
+        ctx.fillRect(ox + 28 + (f % 2) * 6, 30 + f * 2, 4, 4);
       } else if (type === "arcade_play") {
+        // Fighting / Run-n-Gun Arcade screen dengan HP bar & efek hit
         ctx.fillStyle = "#09090b";
         ctx.fillRect(ox, 0, 64, 64);
-        ctx.fillStyle = "#f97316";
-        ctx.fillRect(ox + 10 + f * 3, 24, 12, 16);
-        ctx.fillStyle = "#22d3ee";
-        ctx.fillRect(ox + 38 - f * 3, 24, 12, 16);
+        ctx.fillStyle = "#1e1b4b";
+        ctx.fillRect(ox, 14, 64, 36);
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(ox, 50, 64, 14);
+        // HP Bar P1 & P2
         ctx.fillStyle = "#facc15";
-        ctx.fillRect(ox + 8, 6, 20, 4);
-        ctx.fillRect(ox + 36, 6, 20, 4);
+        ctx.fillRect(ox + 6, 5, 22 - f * 2, 4);
+        ctx.fillRect(ox + 36 + f * 2, 5, 22 - f * 2, 4);
+        // Fighter sprites & spark
+        ctx.fillStyle = "#f97316";
+        ctx.fillRect(ox + 12 + f * 3, 32, 11, 18);
+        ctx.fillStyle = "#22d3ee";
+        ctx.fillRect(ox + 40 - f * 3, 32, 11, 18);
+        if (f % 2 === 1) {
+          ctx.fillStyle = "#fef08a";
+          ctx.fillRect(ox + 28, 35, 8, 8);
+        }
       } else {
         ctx.fillStyle = "#f1f5f9";
         ctx.fillRect(ox, 0, 64, 64);
@@ -909,10 +956,14 @@ export class PCBatchRenderer {
     state.stations.forEach((st, key) => {
       const rot = st.rot ?? 0;
       const rotAngle = rot * (Math.PI / 2);
+      const cos = Math.cos(rotAngle);
+      const sin = Math.sin(rotAngle);
+      const center = state.getStationWorldCenter(st);
       const floorY = (st.floor ?? 0) * state.floorHeight;
       const operational = state.isOperational(st);
       const sessions = state.occupiedStations.get(key) ?? [];
-      const activeSession = sessions.find((s) => s.isSeated);
+      const activeSessions = sessions.filter((s) => s.isSeated);
+      const activeSession = activeSessions[0];
 
       const push = (
         poolKey: string,
@@ -927,8 +978,9 @@ export class PCBatchRenderer {
       ) => {
         const entry = this.pools.get(poolKey);
         if (!entry || entry.count >= entry.mesh.instanceMatrix.count) return;
-        const pos = state.localToStationWorld(st.gx, st.gz, rot, lx, lz);
-        this.dummy.position.set(pos.x, floorY + ly, pos.z);
+        const wx = center.x + lx * cos + lz * sin;
+        const wz = center.z - lx * sin + lz * cos;
+        this.dummy.position.set(wx, floorY + ly, wz);
         this.dummy.rotation.set(rx, rotAngle + ry, 0);
         this.dummy.scale.set(sx, sy, sz);
         this.dummy.updateMatrix();
@@ -945,8 +997,9 @@ export class PCBatchRenderer {
         h: number,
         rx = 0,
       ) => {
-        const pos = state.localToStationWorld(st.gx, st.gz, rot, lx, lz);
-        this.dummy.position.set(pos.x, floorY + ly, pos.z);
+        const wx = center.x + lx * cos + lz * sin;
+        const wz = center.z - lx * sin + lz * cos;
+        this.dummy.position.set(wx, floorY + ly, wz);
         this.dummy.rotation.set(rx, rotAngle, 0);
         this.dummy.scale.set(w, h, 1);
         this.dummy.updateMatrix();
@@ -964,29 +1017,33 @@ export class PCBatchRenderer {
           push("arcade_stick", 0.12, 1.05, 0.22);
           push("arcade_btn", -0.04, 1.03, 0.24, 0.14);
 
-          if (activeSession) {
-            const m = this.activityScreenMeshes.arcade_play;
-            placeScreen(
-              m,
-              actCounts.arcade_play++,
-              0,
-              1.34,
-              0.155,
-              0.62,
-              0.44,
-              -0.22,
-            );
+          if (operational) {
+            if (activeSession) {
+              const m = this.activityScreenMeshes.arcade_play;
+              placeScreen(
+                m,
+                actCounts.arcade_play++,
+                0,
+                1.34,
+                0.155,
+                0.62,
+                0.44,
+                -0.22,
+              );
+            } else {
+              placeScreen(
+                this.standbyScreenMesh,
+                standbyCount++,
+                0,
+                1.34,
+                0.155,
+                0.62,
+                0.44,
+                -0.22,
+              );
+            }
           } else {
-            placeScreen(
-              this.standbyScreenMesh,
-              standbyCount++,
-              0,
-              1.34,
-              0.155,
-              0.62,
-              0.44,
-              -0.22,
-            );
+            placeScreen(this.warningMesh, warningCount++, 0, 2.05, -0.15, 1, 1);
           }
         }
         return;
@@ -1026,14 +1083,23 @@ export class PCBatchRenderer {
           push("ps5_led", 0.58, 0.65, -0.465);
         }
 
+        // Stick PS nganggur di atas meja TV (berkurang sesuai jumlah pemain yang duduk)
+        const maxPads = p.sofa === "sofa_double" ? 2 : 1;
+        const idlePads = Math.max(0, maxPads - activeSessions.length);
+        if (idlePads >= 1) push("console_pad_idle", 0.24, 0.476, -0.5);
+        if (idlePads >= 2)
+          push("console_pad_idle", 0.42, 0.476, -0.48, 0, 0.25);
+
         if (p.sofa === "sofa_single") {
-          push("sofa_1_seat", 0, 0.13, 0.46);
-          push("sofa_1_back", 0, 0.36, 0.72);
+          push("sofa_1_base", 0, 0.08, 0.46);
+          push("sofa_1_seat", 0, 0.29, 0.46);
+          push("sofa_1_back", 0, 0.52, 0.72);
         } else if (p.sofa === "sofa_double") {
-          push("sofa_2_seat", 0, 0.13, 0.46);
-          push("sofa_2_back", 0, 0.36, 0.72);
-          push("sofa_2_arm", -0.76, 0.19, 0.46);
-          push("sofa_2_arm", 0.76, 0.19, 0.46);
+          push("sofa_2_base", 0, 0.08, 0.46);
+          push("sofa_2_seat", 0, 0.29, 0.46);
+          push("sofa_2_back", 0, 0.52, 0.72);
+          push("sofa_2_arm", -0.76, 0.35, 0.46);
+          push("sofa_2_arm", 0.76, 0.35, 0.46);
         }
 
         if (operational && p.tv) {

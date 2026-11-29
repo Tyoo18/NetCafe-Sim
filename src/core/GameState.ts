@@ -50,9 +50,7 @@ export type ItemId =
   | "arcade_fighter"
   | "arcade_rhythm";
 
-// Alias kompatibilitas untuk modul lama
 export type ComponentType = ItemId;
-
 export type StationKind = "pc" | "console" | "arcade";
 
 export type ScreenActivityType =
@@ -64,9 +62,14 @@ export type ScreenActivityType =
   | "console_play"
   | "arcade_play";
 
+export interface FootprintSize {
+  w: number; // dalam satuan sub-grid 0.5m (lebar lokal X)
+  d: number; // dalam satuan sub-grid 0.5m (kedalaman lokal Z)
+}
+
 export interface ActiveSessionInfo {
   npcId: string;
-  seatIndex: number; // 0 untuk single/PC/arcade, 0 atau 1 untuk sofa_double
+  seatIndex: number;
   isSeated: boolean;
   activity: ScreenActivityType;
   activityLabel: string;
@@ -92,6 +95,7 @@ export interface ItemCatalogEntry {
   isSmall: boolean;
   optional?: boolean;
   capacity?: number;
+  footprint?: FootprintSize;
 }
 
 export const PC_MANDATORY_SLOTS: SlotCategory[] = [
@@ -137,6 +141,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemCatalogEntry> = {
     tier: 1,
     rateBonus: 1,
     isSmall: false,
+    footprint: { w: 3, d: 4 },
   },
   desk_t2: {
     id: "desk_t2",
@@ -147,6 +152,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemCatalogEntry> = {
     tier: 2,
     rateBonus: 3,
     isSmall: false,
+    footprint: { w: 3, d: 4 },
   },
   desk_t3: {
     id: "desk_t3",
@@ -157,6 +163,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemCatalogEntry> = {
     tier: 3,
     rateBonus: 6,
     isSmall: false,
+    footprint: { w: 4, d: 4 },
   },
 
   // --- KURSI PC (3 TIER) ---
@@ -353,6 +360,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemCatalogEntry> = {
     tier: 1,
     rateBonus: 2,
     isSmall: false,
+    footprint: { w: 3, d: 4 },
   },
   tv_small: {
     id: "tv_small",
@@ -424,6 +432,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemCatalogEntry> = {
     rateBonus: 2,
     isSmall: false,
     capacity: 1,
+    footprint: { w: 3, d: 4 },
   },
   sofa_double: {
     id: "sofa_double",
@@ -435,6 +444,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemCatalogEntry> = {
     rateBonus: 4,
     isSmall: false,
     capacity: 2,
+    footprint: { w: 4, d: 4 },
   },
 
   // --- MESIN ARCADE SATUAN ---
@@ -448,6 +458,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemCatalogEntry> = {
     rateBonus: 7,
     isSmall: false,
     capacity: 1,
+    footprint: { w: 2, d: 3 },
   },
   arcade_fighter: {
     id: "arcade_fighter",
@@ -459,6 +470,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemCatalogEntry> = {
     rateBonus: 11,
     isSmall: false,
     capacity: 1,
+    footprint: { w: 2, d: 3 },
   },
   arcade_rhythm: {
     id: "arcade_rhythm",
@@ -470,6 +482,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemCatalogEntry> = {
     rateBonus: 16,
     isSmall: false,
     capacity: 1,
+    footprint: { w: 2, d: 3 },
   },
 };
 
@@ -481,10 +494,11 @@ export const SMALL_ITEMS = new Set<ItemId>(
 
 export interface StationSlot {
   floor: number;
-  gx: number;
-  gz: number;
+  gx: number; // anchor top-left sub-grid X (0..15)
+  gz: number; // anchor top-left sub-grid Z (0..27)
   rot: number;
   kind: StationKind;
+  footprint: FootprintSize;
   parts: Partial<Record<SlotCategory, ItemId>>;
 }
 
@@ -508,14 +522,15 @@ export interface GroundItem {
 export class GameState {
   public readonly roomWidth = 8;
   public readonly roomDepth = 14;
-  public readonly cellSize = 2;
-  public readonly gridCols = this.roomWidth / this.cellSize; // 4 (gx: 0..3)
-  public readonly gridRows = this.roomDepth / this.cellSize; // 7 (gz: 0..6)
+  public readonly cellSize = 0.5; // Sub-grid halus 0.5m x 0.5m
+  public readonly gridCols = this.roomWidth / this.cellSize; // 16 (gx: 0..15)
+  public readonly gridRows = this.roomDepth / this.cellSize; // 28 (gz: 0..27)
   public readonly floorCount = 2;
   public readonly floorHeight = 3.5;
 
   public readonly maxInventory = 4;
-  private readonly saveKey = "warnet_sim_v9_modular";
+  private readonly saveKey = "warnet_sim_v10_subgrid";
+  private readonly legacySaveKey = "warnet_sim_v9_modular";
 
   public money = 2200;
   public isShopOpen = false;
@@ -552,6 +567,24 @@ export class GameState {
     return `${floor}:${gx},${gz}`;
   }
 
+  public getItemFootprint(item: ItemId): FootprintSize {
+    const entry = ITEM_CATALOG[item];
+    if (entry?.footprint) return { ...entry.footprint };
+    if (entry?.stationKind === "arcade") return { w: 2, d: 3 };
+    return { w: 3, d: 4 };
+  }
+
+  public getRotatedSpan(footprint: FootprintSize, rot: number): FootprintSize {
+    return rot % 2 === 1
+      ? { w: footprint.d, d: footprint.w }
+      : { w: footprint.w, d: footprint.d };
+  }
+
+  public getStationSpan(station: StationSlot): FootprintSize {
+    const fp = station.footprint ?? { w: 3, d: 4 };
+    return this.getRotatedSpan(fp, station.rot ?? 0);
+  }
+
   public isValidCell(floor: number, gx: number, gz: number): boolean {
     return (
       floor >= 0 &&
@@ -564,24 +597,29 @@ export class GameState {
   }
 
   public isReservedCell(floor: number, gx: number, gz: number): boolean {
-    if (gx === 0 && gz >= 0 && gz <= 2) return true;
+    // 1. Area Tangga & Bordes (x: -4.0 .. -2.5 -> gx: 0..2, z: -7.0 .. -0.5 -> gz: 0..12)
+    if (gx >= 0 && gx <= 2 && gz >= 0 && gz <= 12) return true;
+
     if (floor === 0) {
-      if (gz === 6 && (gx === 0 || gx === 1 || gx === 2)) return true;
-      if (gz === 5 && gx === 0) return true;
+      // 2. Booth Meja OP Bentuk L + Antrian Kasir (x: -4.0 .. -0.5 -> gx: 0..6, z: 4.0 .. 7.0 -> gz: 22..27)
+      if (gx >= 0 && gx <= 6 && gz >= 22 && gz <= 27) return true;
+      // 3. Area Pintu Masuk Depan (x: 0.0 .. +2.0 -> gx: 8..11, z: 4.5 .. 7.0 -> gz: 23..27)
+      if (gx >= 8 && gx <= 11 && gz >= 23 && gz <= 27) return true;
     }
     return false;
   }
 
   public getMaxStations(): number {
-    let total = 0;
+    // Estimasi kapasitas standar berdasarkan jumlah sub-grid kosong dibagi rata-rata footprint (12 sel)
+    let freeCells = 0;
     for (let f = 0; f < this.floorCount; f++) {
       for (let gz = 0; gz < this.gridRows; gz++) {
         for (let gx = 0; gx < this.gridCols; gx++) {
-          if (!this.isReservedCell(f, gx, gz)) total++;
+          if (!this.isReservedCell(f, gx, gz)) freeCells++;
         }
       }
     }
-    return total;
+    return Math.floor(freeCells / 12);
   }
 
   public worldToGrid(x: number, z: number): { gx: number; gz: number } {
@@ -598,20 +636,183 @@ export class GameState {
     };
   }
 
-  public localToStationWorld(
+  public getFootprintWorldCenter(
     gx: number,
     gz: number,
+    footprint: FootprintSize,
     rot: number,
+  ): { x: number; z: number } {
+    const span = this.getRotatedSpan(footprint, rot);
+    return {
+      x: -this.roomWidth / 2 + (gx + span.w / 2) * this.cellSize,
+      z: -this.roomDepth / 2 + (gz + span.d / 2) * this.cellSize,
+    };
+  }
+
+  public getStationWorldCenter(station: StationSlot): { x: number; z: number } {
+    return this.getFootprintWorldCenter(
+      station.gx,
+      station.gz,
+      station.footprint ?? { w: 3, d: 4 },
+      station.rot ?? 0,
+    );
+  }
+
+  public localToStationWorld(
+    station: StationSlot,
     lx: number,
     lz: number,
   ): { x: number; z: number } {
-    const center = this.gridToWorld(gx, gz);
-    const theta = rot * (Math.PI / 2);
+    const center = this.getStationWorldCenter(station);
+    const theta = (station.rot ?? 0) * (Math.PI / 2);
     const cos = Math.cos(theta);
     const sin = Math.sin(theta);
     return {
       x: center.x + lx * cos + lz * sin,
       z: center.z - lx * sin + lz * cos,
+    };
+  }
+
+  public getStationAtCell(
+    floor: number,
+    gx: number,
+    gz: number,
+  ): { key: string; station: StationSlot } | null {
+    for (const [key, st] of this.stations.entries()) {
+      if ((st.floor ?? 0) !== floor) continue;
+      const span = this.getStationSpan(st);
+      if (
+        gx >= st.gx &&
+        gx < st.gx + span.w &&
+        gz >= st.gz &&
+        gz < st.gz + span.d
+      ) {
+        return { key, station: st };
+      }
+    }
+    return null;
+  }
+
+  public isAreaFree(
+    floor: number,
+    gx: number,
+    gz: number,
+    spanW: number,
+    spanD: number,
+    ignoreKey?: string,
+  ): { ok: boolean; reason?: string } {
+    if (
+      gx < 0 ||
+      gz < 0 ||
+      gx + spanW > this.gridCols ||
+      gz + spanD > this.gridRows
+    ) {
+      return { ok: false, reason: "Melewati batas dinding ruangan" };
+    }
+
+    for (let dz = 0; dz < spanD; dz++) {
+      for (let dx = 0; dx < spanW; dx++) {
+        const cx = gx + dx;
+        const cz = gz + dz;
+        if (this.isReservedCell(floor, cx, cz)) {
+          return {
+            ok: false,
+            reason: "Terhalang area Tangga, Meja OP, atau Pintu",
+          };
+        }
+        const hit = this.getStationAtCell(floor, cx, cz);
+        if (hit && hit.key !== ignoreKey) {
+          return {
+            ok: false,
+            reason: "Menabrak unit lain (beri jarak sub-grid)",
+          };
+        }
+      }
+    }
+    return { ok: true };
+  }
+
+  public getPlacementPreview(
+    floor: number,
+    worldX: number,
+    worldZ: number,
+  ): {
+    anchorGx: number;
+    anchorGz: number;
+    centerX: number;
+    centerZ: number;
+    footprint: FootprintSize;
+    rot: number;
+    targetStationKey: string | null;
+  } | null {
+    const cursorCell = this.worldToGrid(worldX, worldZ);
+    if (!this.isValidCell(floor, cursorCell.gx, cursorCell.gz)) return null;
+
+    const held = this.getActiveHandItem();
+    const existingHit = this.getStationAtCell(
+      floor,
+      cursorCell.gx,
+      cursorCell.gz,
+    );
+
+    // Jika mengarah ke station yang sudah ada (untuk pasang komponen / upgrade / inspect)
+    if (existingHit) {
+      const st = existingHit.station;
+      let targetFp = st.footprint ?? { w: 3, d: 4 };
+      if (held) {
+        const info = ITEM_CATALOG[held];
+        if (
+          (st.kind === "pc" && info.category === "desk" && info.footprint) ||
+          (st.kind === "console" && info.category === "sofa" && info.footprint)
+        ) {
+          targetFp = { ...info.footprint };
+        }
+      }
+      const center = this.getFootprintWorldCenter(
+        st.gx,
+        st.gz,
+        targetFp,
+        st.rot ?? 0,
+      );
+      return {
+        anchorGx: st.gx,
+        anchorGz: st.gz,
+        centerX: center.x,
+        centerZ: center.z,
+        footprint: targetFp,
+        rot: st.rot ?? 0,
+        targetStationKey: existingHit.key,
+      };
+    }
+
+    // Jika mengarah ke lantai kosong: snap pusat footprint ke posisi kursor
+    const baseFp = held ? this.getItemFootprint(held) : { w: 2, d: 2 };
+    const rot = this.placementRotation;
+    const span = this.getRotatedSpan(baseFp, rot);
+
+    const rawGx = Math.round(
+      (worldX + this.roomWidth / 2) / this.cellSize - span.w / 2,
+    );
+    const rawGz = Math.round(
+      (worldZ + this.roomDepth / 2) / this.cellSize - span.d / 2,
+    );
+    const anchorGx = Math.max(0, Math.min(this.gridCols - span.w, rawGx));
+    const anchorGz = Math.max(0, Math.min(this.gridRows - span.d, rawGz));
+    const center = this.getFootprintWorldCenter(
+      anchorGx,
+      anchorGz,
+      baseFp,
+      rot,
+    );
+
+    return {
+      anchorGx,
+      anchorGz,
+      centerX: center.x,
+      centerZ: center.z,
+      footprint: baseFp,
+      rot,
+      targetStationKey: null,
     };
   }
 
@@ -626,17 +827,63 @@ export class GameState {
     gx: number,
     gz: number,
   ): { ok: boolean; msg: string } {
-    const key = this.getKey(floor, gx, gz);
+    const hit = this.getStationAtCell(floor, gx, gz);
+    if (!hit) return { ok: false, msg: "Tidak ada setup di sini" };
+
+    const { key, station: st } = hit;
     if ((this.occupiedStations.get(key)?.length ?? 0) > 0) {
       return {
         ok: false,
-        msg: "Tidak bisa memutar setup saat sedang dibooking/dipakai pelanggan!",
+        msg: "Tidak bisa memutar setup saat sedang dipakai pelanggan!",
       };
     }
-    const st = this.stations.get(key);
-    if (!st) return { ok: false, msg: "Tidak ada setup di sini" };
 
-    st.rot = ((st.rot ?? 0) + 1) % 4;
+    const oldCenter = this.getStationWorldCenter(st);
+    const nextRot = ((st.rot ?? 0) + 1) % 4;
+    const fp = st.footprint ?? { w: 3, d: 4 };
+    const nextSpan = this.getRotatedSpan(fp, nextRot);
+
+    const nextGx = Math.max(
+      0,
+      Math.min(
+        this.gridCols - nextSpan.w,
+        Math.round(
+          (oldCenter.x + this.roomWidth / 2) / this.cellSize - nextSpan.w / 2,
+        ),
+      ),
+    );
+    const nextGz = Math.max(
+      0,
+      Math.min(
+        this.gridRows - nextSpan.d,
+        Math.round(
+          (oldCenter.z + this.roomDepth / 2) / this.cellSize - nextSpan.d / 2,
+        ),
+      ),
+    );
+
+    const areaCheck = this.isAreaFree(
+      floor,
+      nextGx,
+      nextGz,
+      nextSpan.w,
+      nextSpan.d,
+      key,
+    );
+    if (!areaCheck.ok) {
+      return {
+        ok: false,
+        msg: `Tidak cukup ruang untuk memutar (${areaCheck.reason})`,
+      };
+    }
+
+    this.stations.delete(key);
+    st.gx = nextGx;
+    st.gz = nextGz;
+    st.rot = nextRot;
+    const newKey = this.getKey(floor, nextGx, nextGz);
+    this.stations.set(newKey, st);
+
     this.saveToStorage();
     this.notify();
     return { ok: true, msg: `Memutar setup ke ${st.rot * 90}°` };
@@ -758,7 +1005,6 @@ export class GameState {
         const id = st.parts[cat];
         if (id) total += ITEM_CATALOG[id].rateBonus;
       }
-      // Sinergi PS4/PS5 dengan TV 55" 4K vs penalti TV 32" kecil
       const psId = st.parts.console;
       const tvId = st.parts.tv;
       if ((psId === "ps4" || psId === "ps5") && tvId === "tv_small") {
@@ -769,7 +1015,6 @@ export class GameState {
       return total;
     }
 
-    // PC Station: akumulasi rateBonus + cek bottleneck antar tier
     let total = 0;
     const tiers: number[] = [];
     for (const cat of PC_MANDATORY_SLOTS) {
@@ -976,84 +1221,87 @@ export class GameState {
 
   public canPlaceActiveItem(
     floor: number,
-    gx: number,
-    gz: number,
+    anchorGx: number,
+    anchorGz: number,
+    targetStationKey?: string | null,
   ): { ok: boolean; reason?: string; isSwap?: boolean } {
     const item = this.getActiveHandItem();
     if (!item) return { ok: false, reason: "Tangan kosong" };
-    if (!this.isValidCell(floor, gx, gz)) return { ok: false };
-    if (this.isReservedCell(floor, gx, gz)) {
-      return {
-        ok: false,
-        reason: "Area Tangga, Meja OP & Pintu tidak bisa dipasang perangkat",
-      };
-    }
-
-    const key = this.getKey(floor, gx, gz);
-    if ((this.occupiedStations.get(key)?.length ?? 0) > 0) {
-      return { ok: false, reason: "Sedang dibooking/dipakai pelanggan!" };
-    }
 
     const info = ITEM_CATALOG[item];
-    const station = this.stations.get(key);
+    const station = targetStationKey
+      ? this.stations.get(targetStationKey)
+      : this.stations.get(this.getKey(floor, anchorGx, anchorGz));
 
-    // 1. Arcade Standalone
-    if (info.stationKind === "arcade") {
-      if (station) {
+    if (station && targetStationKey) {
+      if ((this.occupiedStations.get(targetStationKey)?.length ?? 0) > 0) {
+        return { ok: false, reason: "Sedang dibooking/dipakai pelanggan!" };
+      }
+
+      if (info.stationKind !== station.kind) {
         return {
           ok: false,
-          reason: "Slot sudah terisi setup lain (lepaskan dulu)",
+          reason: `Komponen ini khusus setup ${info.stationKind.toUpperCase()}`,
         };
       }
-      return { ok: true };
-    }
 
-    // 2. Setup Console (Meja TV + TV + PS + Sofa)
-    if (info.stationKind === "console") {
-      if (station && station.kind !== "console") {
-        return { ok: false, reason: "Slot ini khusus setup PC / Arcade" };
+      if (station.kind === "arcade") {
+        return { ok: false, reason: "Slot sudah terisi mesin arcade" };
       }
-      if (info.category === "tv_stand") {
-        if (station?.parts.tv_stand) {
-          return { ok: false, reason: "Meja TV sudah terpasang" };
-        }
-        return { ok: true };
-      }
-      if (!station || !station.parts.tv_stand) {
-        return { ok: false, reason: "Pasang Meja TV Console dulu di slot ini" };
-      }
+
       const existing = station.parts[info.category];
       if (existing === item) {
         return { ok: false, reason: `${info.label} sudah terpasang` };
       }
-      if (existing) {
-        return { ok: true, isSwap: true };
+
+      // Cek apakah upgrade meja T3 atau sofa_double butuh ruang sub-grid tambahan
+      if (info.footprint) {
+        const nextSpan = this.getRotatedSpan(info.footprint, station.rot ?? 0);
+        const areaCheck = this.isAreaFree(
+          floor,
+          station.gx,
+          station.gz,
+          nextSpan.w,
+          nextSpan.d,
+          targetStationKey,
+        );
+        if (!areaCheck.ok) {
+          return {
+            ok: false,
+            reason: `Ruang tidak cukup untuk ${info.label} (${areaCheck.reason})`,
+          };
+        }
       }
-      return { ok: true };
+
+      return { ok: true, isSwap: Boolean(existing) };
     }
 
-    // 3. Setup PC Modular (Meja + Kursi + PC + Monitor + Peripheral)
-    if (station && station.kind !== "pc") {
-      return { ok: false, reason: "Slot ini khusus Console / Arcade" };
-    }
-    if (info.category === "desk") {
-      if (!station || !station.parts.desk) return { ok: true };
-      if (station.parts.desk === item) {
-        return { ok: false, reason: `${info.label} sudah terpasang` };
-      }
-      return { ok: true, isSwap: true };
+    // Penempatan baru di lantai kosong (hanya item induk: desk, tv_stand, atau arcade)
+    if (
+      info.category !== "desk" &&
+      info.category !== "tv_stand" &&
+      info.category !== "arcade"
+    ) {
+      return {
+        ok: false,
+        reason:
+          info.stationKind === "console"
+            ? "Pasang Meja TV Console dulu!"
+            : "Pasang Meja PC dulu!",
+      };
     }
 
-    if (!station || !station.parts.desk) {
-      return { ok: false, reason: "Pasang Meja PC dulu di slot ini" };
-    }
-
-    const existing = station.parts[info.category];
-    if (existing === item) {
-      return { ok: false, reason: `${info.label} sudah terpasang` };
-    }
-    if (existing) {
-      return { ok: true, isSwap: true };
+    const fp = this.getItemFootprint(item);
+    const span = this.getRotatedSpan(fp, this.placementRotation);
+    const areaCheck = this.isAreaFree(
+      floor,
+      anchorGx,
+      anchorGz,
+      span.w,
+      span.d,
+    );
+    if (!areaCheck.ok) {
+      return { ok: false, reason: areaCheck.reason };
     }
 
     return { ok: true };
@@ -1061,26 +1309,35 @@ export class GameState {
 
   public placeActiveItem(
     floor: number,
-    gx: number,
-    gz: number,
+    anchorGx: number,
+    anchorGz: number,
+    targetStationKey?: string | null,
     fallbackDropX?: number,
     fallbackDropZ?: number,
   ): { ok: boolean; swappedItem?: ItemId } {
     const item = this.getActiveHandItem();
     if (!item) return { ok: false };
-    const check = this.canPlaceActiveItem(floor, gx, gz);
+
+    const check = this.canPlaceActiveItem(
+      floor,
+      anchorGx,
+      anchorGz,
+      targetStationKey,
+    );
     if (!check.ok) return { ok: false };
 
     const info = ITEM_CATALOG[item];
-    const key = this.getKey(floor, gx, gz);
+    const key = targetStationKey ?? this.getKey(floor, anchorGx, anchorGz);
     let station = this.stations.get(key);
+
     if (!station) {
       station = {
         floor,
-        gx,
-        gz,
+        gx: anchorGx,
+        gz: anchorGz,
         rot: this.placementRotation,
         kind: info.stationKind,
+        footprint: this.getItemFootprint(item),
         parts: {},
       };
       this.stations.set(key, station);
@@ -1088,6 +1345,10 @@ export class GameState {
 
     const previousItem = station.parts[info.category];
     station.parts[info.category] = item;
+
+    if (info.footprint) {
+      station.footprint = { ...info.footprint };
+    }
 
     // Lepas item yang barusan dipasang dari tangan/tas
     if (this.carriedLargeItem === item) {
@@ -1101,7 +1362,7 @@ export class GameState {
       }
     }
 
-    // Jika menukar/upgrade komponen lama, kembalikan item lama ke tangan/tas atau lantai
+    // Kembalikan item lama ke tangan/tas atau lantai jika swap/upgrade
     if (previousItem) {
       const prevSmall = SMALL_ITEMS.has(previousItem);
       if (prevSmall && this.inventory.length < this.maxInventory) {
@@ -1112,7 +1373,7 @@ export class GameState {
       } else if (!prevSmall && !this.carriedLargeItem) {
         this.carriedLargeItem = previousItem;
       } else {
-        const center = this.gridToWorld(gx, gz);
+        const center = this.getStationWorldCenter(station);
         this.groundItems.push({
           id: crypto.randomUUID(),
           item: previousItem,
@@ -1136,7 +1397,10 @@ export class GameState {
     fallbackDropX: number,
     fallbackDropZ: number,
   ): { ok: boolean; msg: string } {
-    const key = this.getKey(floor, gx, gz);
+    const hit = this.getStationAtCell(floor, gx, gz);
+    if (!hit) return { ok: false, msg: "Tidak ada barang di sini" };
+
+    const { key, station } = hit;
     if ((this.occupiedStations.get(key)?.length ?? 0) > 0) {
       return {
         ok: false,
@@ -1144,14 +1408,17 @@ export class GameState {
       };
     }
 
-    const station = this.stations.get(key);
-    if (!station) return { ok: false, msg: "Tidak ada barang di sini" };
-
     const targetCat = PICKUP_ORDER.find((cat) => Boolean(station.parts[cat]));
     if (!targetCat) return { ok: false, msg: "Slot kosong" };
 
     const targetItem = station.parts[targetCat]!;
     delete station.parts[targetCat];
+
+    // Jika sofa_double dilepas, kembalikan footprint console ke standar 3x4
+    if (station.kind === "console" && targetCat === "sofa") {
+      station.footprint = { w: 3, d: 4 };
+    }
+
     if (Object.keys(station.parts).length === 0) {
       this.stations.delete(key);
     }
@@ -1228,11 +1495,16 @@ export class GameState {
   public resetAllData() {
     this.isResetting = true;
     localStorage.removeItem(this.saveKey);
+    localStorage.removeItem(this.legacySaveKey);
   }
 
   public loadFromStorage() {
-    const raw = localStorage.getItem(this.saveKey);
+    const raw =
+      localStorage.getItem(this.saveKey) ??
+      localStorage.getItem(this.legacySaveKey);
     if (!raw) return;
+    const isLegacy = !localStorage.getItem(this.saveKey);
+
     try {
       const parsed = JSON.parse(raw);
       this.money = parsed.money ?? 2200;
@@ -1255,18 +1527,33 @@ export class GameState {
       );
       this.activeSlot = parsed.activeSlot ?? 0;
       this.stations.clear();
+
       for (const st of parsed.stations ?? []) {
         const floor = st.floor ?? 0;
+        const gx = isLegacy ? st.gx * 4 : st.gx;
+        const gz = isLegacy ? st.gz * 4 : st.gz;
+        const rot = st.rot ?? 0;
+        const kind: StationKind = st.kind ?? "pc";
+        const fp: FootprintSize = st.footprint
+          ? st.footprint
+          : kind === "arcade"
+            ? { w: 2, d: 3 }
+            : st.parts?.desk === "desk_t3" || st.parts?.sofa === "sofa_double"
+              ? { w: 4, d: 4 }
+              : { w: 3, d: 4 };
+        const span = this.getRotatedSpan(fp, rot);
+
         if (
-          this.isValidCell(floor, st.gx, st.gz) &&
-          !this.isReservedCell(floor, st.gx, st.gz)
+          this.isValidCell(floor, gx, gz) &&
+          this.isAreaFree(floor, gx, gz, span.w, span.d).ok
         ) {
-          this.stations.set(this.getKey(floor, st.gx, st.gz), {
+          this.stations.set(this.getKey(floor, gx, gz), {
             floor,
-            gx: st.gx,
-            gz: st.gz,
-            rot: st.rot ?? 0,
-            kind: st.kind ?? "pc",
+            gx,
+            gz,
+            rot,
+            kind,
+            footprint: fp,
             parts: st.parts ?? {},
           });
         }
@@ -1276,7 +1563,7 @@ export class GameState {
     }
   }
 
-  // Untuk DebugPanel: spawn campuran PC Tier 1-3, Console Co-op, dan Arcade
+  // Untuk DebugPanel: spawn rapat mengikuti sub-grid 0.5m
   public forceSpawnSetups(count: number, incompleteMouse = false) {
     this.stations.clear();
     this.occupiedStations.clear();
@@ -1285,54 +1572,68 @@ export class GameState {
     for (let f = 0; f < this.floorCount; f++) {
       for (let gz = 0; gz < this.gridRows; gz++) {
         for (let gx = 0; gx < this.gridCols; gx++) {
-          if (this.isReservedCell(f, gx, gz)) continue;
           if (placed >= count) break;
 
-          const key = this.getKey(f, gx, gz);
-          if (f === 0 && placed === 0) {
-            this.stations.set(key, {
-              floor: f,
-              gx,
-              gz,
-              rot: 0,
-              kind: "arcade",
-              parts: { arcade: "arcade_fighter" },
-            });
-          } else if (f === 0 && placed === 1) {
-            this.stations.set(key, {
-              floor: f,
-              gx,
-              gz,
-              rot: 0,
-              kind: "console",
-              parts: {
-                tv_stand: "tv_stand",
-                tv: "tv_large",
-                console: "ps5",
-                sofa: "sofa_double",
-              },
-            });
+          if (f === 0 && placed < 4) {
+            const fp = { w: 2, d: 3 };
+            if (this.isAreaFree(f, gx, gz, fp.w, fp.d).ok) {
+              this.stations.set(this.getKey(f, gx, gz), {
+                floor: f,
+                gx,
+                gz,
+                rot: 0,
+                kind: "arcade",
+                footprint: fp,
+                parts: {
+                  arcade: placed % 2 === 0 ? "arcade_fighter" : "arcade_rhythm",
+                },
+              });
+              placed++;
+            }
+          } else if (f === 0 && placed === 4) {
+            const fp = { w: 4, d: 4 };
+            if (this.isAreaFree(f, gx, gz, fp.w, fp.d).ok) {
+              this.stations.set(this.getKey(f, gx, gz), {
+                floor: f,
+                gx,
+                gz,
+                rot: 0,
+                kind: "console",
+                footprint: fp,
+                parts: {
+                  tv_stand: "tv_stand",
+                  tv: "tv_large",
+                  console: "ps5",
+                  sofa: "sofa_double",
+                },
+              });
+              placed++;
+            }
           } else {
             const tier = ((placed % 3) + 1) as 1 | 2 | 3;
-            this.stations.set(key, {
-              floor: f,
-              gx,
-              gz,
-              rot: 0,
-              kind: "pc",
-              parts: {
-                desk: `desk_t${tier}`,
-                chair: `chair_t${tier}`,
-                pc: `pc_t${tier}`,
-                monitor: `monitor_t${tier}`,
-                keyboard: `keyboard_t${tier}`,
-                mouse: incompleteMouse ? undefined : `mouse_t${tier}`,
-                headset: tier >= 2 ? "headset" : undefined,
-                fan: tier === 1 ? "fan" : undefined,
-              },
-            });
+            const fp = tier === 3 ? { w: 4, d: 4 } : { w: 3, d: 4 };
+            if (this.isAreaFree(f, gx, gz, fp.w, fp.d).ok) {
+              this.stations.set(this.getKey(f, gx, gz), {
+                floor: f,
+                gx,
+                gz,
+                rot: 0,
+                kind: "pc",
+                footprint: fp,
+                parts: {
+                  desk: `desk_t${tier}`,
+                  chair: `chair_t${tier}`,
+                  pc: `pc_t${tier}`,
+                  monitor: `monitor_t${tier}`,
+                  keyboard: `keyboard_t${tier}`,
+                  mouse: incompleteMouse ? undefined : `mouse_t${tier}`,
+                  headset: tier >= 2 ? "headset" : undefined,
+                  fan: tier === 1 ? "fan" : undefined,
+                },
+              });
+              placed++;
+            }
           }
-          placed++;
         }
       }
     }

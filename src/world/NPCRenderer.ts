@@ -126,6 +126,7 @@ export class NPCRenderer {
   private femaleChestMesh: THREE.InstancedMesh;
   private skirtMesh: THREE.InstancedMesh;
   private backpackMesh: THREE.InstancedMesh;
+  private gamepadMesh: THREE.InstancedMesh;
 
   private legLMesh: THREE.InstancedMesh;
   private legRMesh: THREE.InstancedMesh;
@@ -238,8 +239,12 @@ export class NPCRenderer {
       solidMat,
       this.max,
     );
+    this.gamepadMesh = new THREE.InstancedMesh(
+      this.createGamepadGeometry(),
+      solidMat,
+      this.max,
+    );
 
-    // Paha, betis & lengan dibuat lebih berisi (chunky anime-voxel) agar tidak cungkring
     this.legLMesh = new THREE.InstancedMesh(
       this.createTaperedLimbGeometry(0.156, 0.162, 0.142, 0.148),
       legMat,
@@ -296,6 +301,7 @@ export class NPCRenderer {
       this.femaleChestMesh,
       this.skirtMesh,
       this.backpackMesh,
+      this.gamepadMesh,
       this.legLMesh,
       this.legRMesh,
       this.shinLMesh,
@@ -422,6 +428,51 @@ export class NPCRenderer {
     geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
     geo.computeVertexNormals();
     return geo;
+  }
+
+  private createGamepadGeometry(): THREE.BufferGeometry {
+    const parts: THREE.BufferGeometry[] = [];
+    parts.push(
+      this.createTaperedBox({
+        y0: -0.015,
+        y1: 0.015,
+        topW: 0.135,
+        topD: 0.068,
+        botW: 0.125,
+        botD: 0.064,
+      }),
+    );
+    for (const sx of [-1, 1]) {
+      parts.push(
+        this.createTaperedBox({
+          y0: -0.036,
+          y1: 0.012,
+          topW: 0.038,
+          topD: 0.056,
+          botW: 0.032,
+          botD: 0.044,
+          topOx: sx * 0.066,
+          botOx: sx * 0.074,
+          topOz: -0.012,
+          botOz: -0.032,
+        }),
+      );
+      parts.push(
+        this.createTaperedBox({
+          y0: 0.015,
+          y1: 0.025,
+          topW: 0.02,
+          topD: 0.02,
+          botW: 0.016,
+          botD: 0.016,
+          topOx: sx * 0.026,
+          botOx: sx * 0.026,
+          topOz: -0.008,
+          botOz: -0.008,
+        }),
+      );
+    }
+    return mergeGeometries(parts, false);
   }
 
   private createHeadGeometry(): THREE.BufferGeometry {
@@ -647,7 +698,6 @@ export class NPCRenderer {
     return mergeGeometries(parts, false);
   }
 
-  // Torso Cowok: Bahu bidang (0.385m) menyempit V-taper ke pinggang (0.305m), pinggul lurus (0.315m)
   private createMaleTorsoGeometry(): THREE.BufferGeometry {
     const parts: THREE.BufferGeometry[] = [];
     parts.push(
@@ -693,7 +743,6 @@ export class NPCRenderer {
     return mergeGeometries(parts, false);
   }
 
-  // Torso Cewek: Hourglass proporsional — Bahu (0.325m), Pinggang ramping (0.258m), Pinggul (0.335m)
   private createFemaleTorsoGeometry(): THREE.BufferGeometry {
     const parts: THREE.BufferGeometry[] = [];
     parts.push(
@@ -739,10 +788,8 @@ export class NPCRenderer {
     return mergeGeometries(parts, false);
   }
 
-  // Chest Cowok: Blok otot dada (pectoral slab) tipis (~1.8cm) agar dada bidang tidak rata papan
   private createMaleChestGeometry(): THREE.BufferGeometry {
     const parts: THREE.BufferGeometry[] = [];
-    // Bagian atas rata dari selangka ke bidang dada
     parts.push(
       this.createTaperedBox(
         {
@@ -765,7 +812,6 @@ export class NPCRenderer {
         },
       ),
     );
-    // Bevel bawah dada masuk halus ke perut atas
     parts.push(
       this.createTaperedBox(
         {
@@ -791,11 +837,8 @@ export class NPCRenderer {
     return mergeGeometries(parts, false);
   }
 
-  // Chest Cewek (Blockbench Flat-Bevel Style):
-  // Mulai rata dari selangka atas, turun miring halus (~4cm), bidang depan datar (bukan segitiga lancip), lalu tuck ke rusuk
   private createFemaleChestGeometry(): THREE.BufferGeometry {
     const parts: THREE.BufferGeometry[] = [];
-    // 1. Upper slope: nyambung mulus dari dada atas (y=0.20) ke puncak depan (y=0.11)
     parts.push(
       this.createTaperedBox(
         {
@@ -818,7 +861,6 @@ export class NPCRenderer {
         },
       ),
     );
-    // 2. Flat front bevel: bidang depan rata vertikal (y=0.048..0.11) sehingga siluet samping tidak runcing
     parts.push(
       this.createTaperedBox(
         {
@@ -841,7 +883,6 @@ export class NPCRenderer {
         },
       ),
     );
-    // 3. Underbust tuck: lipatan bawah pendek kembali ke rusuk (y=0.002..0.048)
     parts.push(
       this.createTaperedBox(
         {
@@ -921,7 +962,6 @@ export class NPCRenderer {
     });
   }
 
-  // Sepatu chunky proporsional dengan kaki yang lebih berisi
   private createLayeredShoeGeometry(): THREE.BufferGeometry {
     const parts: THREE.BufferGeometry[] = [];
     parts.push(
@@ -1001,7 +1041,6 @@ export class NPCRenderer {
 
     const gender: Gender = rng() < 0.55 ? "male" : "female";
 
-    // Skala 1:1 sejajar kamera player (eyeHeight = 1.65m)
     const rBuild = rng();
     let build: BodyBuild = "regular";
     let heightScale = 1.38;
@@ -1009,7 +1048,8 @@ export class NPCRenderer {
     let depthScale = 1.15;
     let headScale = 1.14;
 
-    if (rBuild < 0.1) {
+    // Varian kid hanya diperbolehkan untuk male (kid female dihapus)
+    if (rBuild < 0.1 && gender === "male") {
       build = "kid";
       heightScale = 1.1 + rng() * 0.08;
       widthScale = 0.98 + rng() * 0.05;
@@ -1041,7 +1081,6 @@ export class NPCRenderer {
       headScale *= 0.96;
     }
 
-    // Variasi ketebalan chest halus (bukan segitiga tajam)
     const chestScale =
       build === "kid"
         ? 0
@@ -1084,7 +1123,11 @@ export class NPCRenderer {
     const glassesColor =
       GLASSES_COLORS[Math.floor(rng() * GLASSES_COLORS.length)];
 
-    const hasBackpack = isStudentOrCoder ? rng() < 0.65 : rng() < 0.16;
+    // Di dalam warnet, tas ransel HANYA dipakai oleh pengunjung yang skripsian atau ngoding
+    const hasBackpack =
+      npc.venue === "netcafe"
+        ? isStudentOrCoder && build !== "kid" && rng() < 0.82
+        : build !== "kid" && rng() < 0.14;
     const backpackColor =
       BACKPACK_COLORS[Math.floor(rng() * BACKPACK_COLORS.length)];
 
@@ -1248,15 +1291,12 @@ export class NPCRenderer {
     c.height = 32;
     const ctx = c.getContext("2d")!;
 
-    // Bidang utama dada
     ctx.fillStyle = "#fafafa";
     ctx.fillRect(0, 0, 32, 23);
 
-    // Garis tengah sternum tipis
     ctx.fillStyle = "#e4e4e7";
     ctx.fillRect(15, 6, 2, 16);
 
-    // Lipatan bawah pectoral
     ctx.fillStyle = "#d4d4d8";
     ctx.fillRect(0, 23, 32, 5);
     ctx.fillStyle = "#a1a1aa";
@@ -1275,21 +1315,17 @@ export class NPCRenderer {
     c.height = 32;
     const ctx = c.getContext("2d")!;
 
-    // Upper slope (v: 0.68..1.0 -> y: 0..10)
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, 32, 10);
 
-    // Flat front bevel (v: 0.24..0.68 -> y: 10..24)
     ctx.fillStyle = "#f4f4f5";
     ctx.fillRect(0, 10, 32, 14);
 
-    // Shading tengah ala karakter Blockbench supaya dimensi kebaca tanpa poligon tajam
     ctx.fillStyle = "#e4e4e7";
     ctx.fillRect(15, 8, 2, 16);
     ctx.fillStyle = "#d4d4d8";
     ctx.fillRect(15, 13, 2, 8);
 
-    // Underbust tuck (v: 0.0..0.24 -> y: 24..32)
     ctx.fillStyle = "#d4d4d8";
     ctx.fillRect(0, 24, 32, 4);
     ctx.fillStyle = "#a1a1aa";
@@ -1422,6 +1458,7 @@ export class NPCRenderer {
       const hdScale = app.headScale;
 
       const isSitting = npc.state === "PLAYING";
+      const isConsolePlay = isSitting && npc.screenActivity === "console_play";
       const isStandingArcade = npc.state === "STANDING_PLAY";
       const isPaying = npc.state === "PAYING";
       const isWalking = !isSitting && !isStandingArcade && !isPaying;
@@ -1454,7 +1491,12 @@ export class NPCRenderer {
       const walkBob = isWalking ? Math.abs(Math.sin(npc.walkPhase)) * 0.026 : 0;
       const walkSway = isWalking ? Math.sin(npc.walkPhase) * 0.024 : 0;
 
-      const hipY = isSitting ? npc.y + 0.54 : npc.y + 0.48 * hScale + walkBob;
+      // Sofa console lebih rendah (0.43m) dibanding kursi PC (0.54m)
+      const hipY = isConsolePlay
+        ? npc.y + 0.43
+        : isSitting
+          ? npc.y + 0.54
+          : npc.y + 0.48 * hScale + walkBob;
 
       let torsoPitch = isWalking ? 0.035 : 0;
       let torsoRoll = walkSway;
@@ -1464,7 +1506,13 @@ export class NPCRenderer {
       let isThinking = false;
 
       if (isSitting) {
-        if (
+        if (isConsolePlay) {
+          torsoPitch = -0.1;
+          torsoForwardZ = -0.04;
+          torsoRoll = Math.sin(npc.walkPhase * 0.35) * 0.04;
+          headPitch = -0.04;
+          headYaw = Math.sin(npc.walkPhase * 0.2) * 0.04;
+        } else if (
           npc.screenActivity === "game_fps" ||
           npc.screenActivity === "game_race"
         ) {
@@ -1487,6 +1535,11 @@ export class NPCRenderer {
           torsoForwardZ = -0.02;
           headPitch = -0.04;
         }
+      } else if (isStandingArcade) {
+        torsoPitch = 0.07;
+        torsoForwardZ = 0.02;
+        torsoRoll = Math.sin(npc.walkPhase * 0.4) * 0.04;
+        headPitch = 0.06;
       } else if (isPaying) {
         headPitch = 0.08 + Math.sin(npc.timer * 9) * 0.06;
       }
@@ -1509,7 +1562,6 @@ export class NPCRenderer {
         placePart(this.maleTorsoMesh, 0, -10, 0, 0, 0, 0, 0, 0);
 
         if (app.chestScale > 0) {
-          // Menggunakan pivot yang sama persis dengan torso agar chest menyatu mulus tanpa selip
           placePart(
             this.femaleChestMesh,
             0,
@@ -1715,7 +1767,7 @@ export class NPCRenderer {
 
       if (isSitting) {
         const thighLen = 0.32;
-        const shinLen = 0.42;
+        const shinLen = isConsolePlay ? 0.35 : 0.42;
 
         placePart(
           this.legLMesh,
@@ -1791,7 +1843,6 @@ export class NPCRenderer {
         const shinLen = 0.19 * hScale;
         const shoeSoleOffset = 0.09 * hScale;
 
-        // Kaki Kiri
         const kneeBendL = isWalking ? Math.max(0, stride * 0.55) : 0;
         const shinPitchL = stride - kneeBendL;
         const kneeLY = hipY - thighLen * Math.cos(stride);
@@ -1834,7 +1885,6 @@ export class NPCRenderer {
           shoeScaleZ,
         );
 
-        // Kaki Kanan
         const strideR = -stride;
         const kneeBendR = isWalking ? Math.max(0, strideR * 0.55) : 0;
         const shinPitchR = strideR - kneeBendR;
@@ -1879,7 +1929,7 @@ export class NPCRenderer {
         );
       }
 
-      // 4. TANGAN BERISI & RAPAT KE BAHU (-armX = Kanan/Mouse, +armX = Kiri/Keyboard)
+      // 4. TANGAN BERISI & RAPAT KE BAHU + PROP GAMEPAD CONSOLE
       const armThick =
         app.build === "chubby"
           ? 1.12
@@ -1894,17 +1944,198 @@ export class NPCRenderer {
       const armX = shoulderHalfW + 0.062 * armThick;
       const shoulderY = hipY + 0.43 * hScale;
 
-      if (isSitting) {
-        if (npc.screenActivity === "browsing") {
-          const mouseForward = Math.sin(npc.walkPhase * 0.45) * 0.035;
-          const mouseSide = Math.cos(npc.walkPhase * 0.35) * 0.07;
+      if (isConsolePlay) {
+        // Vektor langsung dari bahu menuju grip kiri & kanan stik agar tangan tidak mengambang
+        const shoulderZ =
+          torsoForwardZ + Math.sin(torsoPitch) * (0.43 * hScale);
+        const gripX = 0.082;
+        const gripY = hipY + 0.155 * hScale;
+        const gripZ = 0.25;
+
+        const armLStartX = -armX * 0.92;
+        const armRStartX = armX * 0.92;
+        const dxL = -gripX - armLStartX; // positif (ke dalam)
+        const dyArm = gripY - shoulderY; // negatif (ke bawah)
+        const dzArm = gripZ - shoulderZ; // positif (ke depan)
+
+        const armPitch = -Math.atan2(dzArm, -dyArm);
+        const armRollL = Math.asin(
+          Math.max(-0.55, Math.min(0.55, dxL / armLen)),
+        );
+        const armRollR = -armRollL;
+
+        const thumbPress = Math.sin(npc.walkPhase * 1.4) * 0.055;
+        const padTilt = Math.sin(npc.walkPhase * 0.7) * 0.065;
+
+        placePart(
+          this.armLMesh,
+          (armLStartX - gripX) * 0.5,
+          (shoulderY + gripY) * 0.5,
+          (shoulderZ + gripZ) * 0.5,
+          armPitch + thumbPress,
+          armRollL,
+          armThick,
+          armLen,
+          armThick,
+        );
+        placePart(
+          this.armRMesh,
+          (armRStartX + gripX) * 0.5,
+          (shoulderY + gripY) * 0.5,
+          (shoulderZ + gripZ) * 0.5,
+          armPitch - thumbPress,
+          armRollR,
+          armThick,
+          armLen,
+          armThick,
+        );
+        placePart(
+          this.gamepadMesh,
+          0,
+          gripY,
+          gripZ + 0.02,
+          0.45,
+          padTilt,
+          1.12,
+          1.12,
+          1.12,
+        );
+      } else {
+        placePart(this.gamepadMesh, 0, -10, 0, 0, 0, 0, 0, 0);
+
+        if (isSitting) {
+          if (npc.screenActivity === "browsing") {
+            const mouseForward = Math.sin(npc.walkPhase * 0.45) * 0.035;
+            const mouseSide = Math.cos(npc.walkPhase * 0.35) * 0.07;
+            placePart(
+              this.armLMesh,
+              -armX,
+              shoulderY - 0.12 * hScale,
+              0.23 + mouseForward,
+              -1.18,
+              mouseSide,
+              armThick,
+              armLen,
+              armThick,
+            );
+            placePart(
+              this.armRMesh,
+              armX,
+              shoulderY - 0.2 * hScale,
+              0.06,
+              -0.35,
+              0,
+              armThick,
+              armLen,
+              armThick,
+            );
+          } else if (isThinking) {
+            placePart(
+              this.armLMesh,
+              -armX,
+              shoulderY - 0.17 * hScale,
+              0.14,
+              -0.7,
+              0,
+              armThick,
+              armLen,
+              armThick,
+            );
+            placePart(
+              this.armRMesh,
+              armX * 0.72,
+              shoulderY + 0.06 * hScale,
+              0.17,
+              -2.35,
+              -0.25,
+              armThick,
+              armLen,
+              armThick,
+            );
+          } else if (npc.screenActivity === "game_fps") {
+            const aimSweep = Math.sin(npc.walkPhase * 0.65) * 0.08;
+            const wasdTap = Math.sin(npc.walkPhase * 1.3) * 0.11;
+            placePart(
+              this.armLMesh,
+              -armX,
+              shoulderY - 0.12 * hScale,
+              0.23 + torsoForwardZ,
+              -1.18,
+              aimSweep,
+              armThick,
+              armLen,
+              armThick,
+            );
+            placePart(
+              this.armRMesh,
+              armX,
+              shoulderY - 0.12 * hScale,
+              0.21 + torsoForwardZ,
+              -1.15 + wasdTap,
+              0,
+              armThick,
+              armLen,
+              armThick,
+            );
+          } else {
+            const typeAnim = Math.sin(npc.walkPhase) * 0.15;
+            placePart(
+              this.armLMesh,
+              -armX,
+              shoulderY - 0.12 * hScale,
+              0.21 + torsoForwardZ,
+              -1.15 + typeAnim,
+              0,
+              armThick,
+              armLen,
+              armThick,
+            );
+            placePart(
+              this.armRMesh,
+              armX,
+              shoulderY - 0.12 * hScale,
+              0.21 + torsoForwardZ,
+              -1.15 - typeAnim,
+              0,
+              armThick,
+              armLen,
+              armThick,
+            );
+          }
+        } else if (isStandingArcade) {
+          const joyMove = Math.sin(npc.walkPhase * 0.9) * 0.14;
+          const btnMash = Math.sin(npc.walkPhase * 1.8) * 0.16;
+          placePart(
+            this.armLMesh,
+            -armX * 0.88,
+            shoulderY - 0.14 * hScale,
+            0.22 + torsoForwardZ,
+            -1.02 + btnMash,
+            -0.14,
+            armThick,
+            armLen,
+            armThick,
+          );
+          placePart(
+            this.armRMesh,
+            armX * 0.88,
+            shoulderY - 0.14 * hScale,
+            0.22 + torsoForwardZ,
+            -1.02,
+            joyMove,
+            armThick,
+            armLen,
+            armThick,
+          );
+        } else if (isPaying) {
+          const payAngle = -0.85;
           placePart(
             this.armLMesh,
             -armX,
-            shoulderY - 0.12 * hScale,
-            0.23 + mouseForward,
-            -1.18,
-            mouseSide,
+            shoulderY - halfArm * Math.cos(payAngle),
+            halfArm * Math.sin(-payAngle),
+            payAngle,
+            0,
             armThick,
             armLen,
             armThick,
@@ -1912,95 +2143,22 @@ export class NPCRenderer {
           placePart(
             this.armRMesh,
             armX,
-            shoulderY - 0.2 * hScale,
-            0.06,
-            -0.35,
+            shoulderY - halfArm,
             0,
-            armThick,
-            armLen,
-            armThick,
-          );
-        } else if (isThinking) {
-          placePart(
-            this.armLMesh,
-            -armX,
-            shoulderY - 0.17 * hScale,
-            0.14,
-            -0.7,
             0,
-            armThick,
-            armLen,
-            armThick,
-          );
-          placePart(
-            this.armRMesh,
-            armX * 0.72,
-            shoulderY + 0.06 * hScale,
-            0.17,
-            -2.35,
-            -0.25,
-            armThick,
-            armLen,
-            armThick,
-          );
-        } else if (npc.screenActivity === "game_fps") {
-          const aimSweep = Math.sin(npc.walkPhase * 0.65) * 0.08;
-          const wasdTap = Math.sin(npc.walkPhase * 1.3) * 0.11;
-          placePart(
-            this.armLMesh,
-            -armX,
-            shoulderY - 0.12 * hScale,
-            0.23 + torsoForwardZ,
-            -1.18,
-            aimSweep,
-            armThick,
-            armLen,
-            armThick,
-          );
-          placePart(
-            this.armRMesh,
-            armX,
-            shoulderY - 0.12 * hScale,
-            0.21 + torsoForwardZ,
-            -1.15 + wasdTap,
             0,
-            armThick,
-            armLen,
-            armThick,
-          );
-        } else if (npc.screenActivity === "console_play") {
-          // Pose duduk santai pegang gamepad di pangkuan
-          const thumbPress = Math.sin(npc.walkPhase * 1.4) * 0.08;
-          placePart(
-            this.armLMesh,
-            -armX * 0.85,
-            shoulderY - 0.17 * hScale,
-            0.18 + torsoForwardZ,
-            -0.78 + thumbPress,
-            -0.28,
-            armThick,
-            armLen,
-            armThick,
-          );
-          placePart(
-            this.armRMesh,
-            armX * 0.85,
-            shoulderY - 0.17 * hScale,
-            0.18 + torsoForwardZ,
-            -0.78 - thumbPress,
-            0.28,
             armThick,
             armLen,
             armThick,
           );
         } else {
-          const typeAnim = Math.sin(npc.walkPhase) * 0.15;
+          const armSwing = -stride * 0.85;
           placePart(
             this.armLMesh,
             -armX,
-            shoulderY - 0.12 * hScale,
-            0.21 + torsoForwardZ,
-            -1.15 + typeAnim,
+            shoulderY - halfArm * Math.cos(armSwing),
+            halfArm * Math.sin(armSwing),
+            -armSwing,
             0,
             armThick,
             armLen,
@@ -2009,88 +2167,15 @@ export class NPCRenderer {
           placePart(
             this.armRMesh,
             armX,
-            shoulderY - 0.12 * hScale,
-            0.21 + torsoForwardZ,
-            -1.15 - typeAnim,
+            shoulderY - halfArm * Math.cos(-armSwing),
+            halfArm * Math.sin(-armSwing),
+            armSwing,
             0,
             armThick,
             armLen,
             armThick,
           );
         }
-      } else if (isStandingArcade) {
-        const joyMove = Math.sin(npc.walkPhase * 0.9) * 0.14;
-        const btnMash = Math.sin(npc.walkPhase * 1.8) * 0.16;
-        placePart(
-          this.armLMesh,
-          -armX * 0.9,
-          shoulderY - 0.13 * hScale,
-          0.22,
-          -1.08 + btnMash,
-          -0.15,
-          armThick,
-          armLen,
-          armThick,
-        );
-        placePart(
-          this.armRMesh,
-          armX * 0.9,
-          shoulderY - 0.13 * hScale,
-          0.22,
-          -1.08,
-          joyMove,
-          armThick,
-          armLen,
-          armThick,
-        );
-      } else if (isPaying) {
-        const payAngle = -0.85;
-        placePart(
-          this.armLMesh,
-          -armX,
-          shoulderY - halfArm * Math.cos(payAngle),
-          halfArm * Math.sin(-payAngle),
-          payAngle,
-          0,
-          armThick,
-          armLen,
-          armThick,
-        );
-        placePart(
-          this.armRMesh,
-          armX,
-          shoulderY - halfArm,
-          0,
-          0,
-          0,
-          armThick,
-          armLen,
-          armThick,
-        );
-      } else {
-        const armSwing = -stride * 0.85;
-        placePart(
-          this.armLMesh,
-          -armX,
-          shoulderY - halfArm * Math.cos(armSwing),
-          halfArm * Math.sin(armSwing),
-          -armSwing,
-          0,
-          armThick,
-          armLen,
-          armThick,
-        );
-        placePart(
-          this.armRMesh,
-          armX,
-          shoulderY - halfArm * Math.cos(-armSwing),
-          halfArm * Math.sin(-armSwing),
-          armSwing,
-          0,
-          armThick,
-          armLen,
-          armThick,
-        );
       }
 
       // 5. PEWARNAAN PER INSTANCE
@@ -2117,6 +2202,9 @@ export class NPCRenderer {
 
       this.colorHelper.setHex(app.backpackColor);
       this.backpackMesh.setColorAt(i, this.colorHelper);
+
+      this.colorHelper.setHex(0x18181b);
+      this.gamepadMesh.setColorAt(i, this.colorHelper);
 
       this.colorHelper.setHex(app.hasSkirt ? npc.skinColor : app.pantsColor);
       this.legLMesh.setColorAt(i, this.colorHelper);
