@@ -277,7 +277,7 @@ export class NPCManager {
       // Mundur 18cm dari kabinet agar badan & tangan tidak menembus panel kontrol
       return {
         approach: { x: 0, z: 0.88 },
-        play: { x: 0, z: 0.66 },
+        play: { x: 0, z: 0.64 },
       };
     }
     if (kind === "console") {
@@ -314,20 +314,32 @@ export class NPCManager {
     let billAmount: number;
 
     if (st.kind === "arcade") {
-      actType = "arcade_play";
-      actLabel =
-        st.parts.arcade === "arcade_rhythm"
-          ? "Main Arcade Rhythm"
-          : st.parts.arcade === "arcade_fighter"
-            ? "Main Arcade Fighting"
-            : "Main Arcade Klasik";
+      if (st.parts.arcade === "arcade_rhythm") {
+        actType = "arcade_rhythm";
+        actLabel = "Main Arcade Rhythm";
+      } else if (st.parts.arcade === "arcade_fighter") {
+        actType = "arcade_fighter";
+        actLabel = "Main Arcade Fighting";
+      } else {
+        actType = "arcade_classic";
+        actLabel = "Main Arcade Klasik";
+      }
       duration = Math.round(7 + Math.random() * 6);
       billAmount = 5 + bonus + Math.round(duration * 0.5);
     } else if (st.kind === "console") {
-      actType = "console_play";
+      const consolePool: Array<{ type: ScreenActivityType; genre: string }> = [
+        { type: "console_soccer", genre: "Bola" },
+        { type: "console_fight", genre: "Fighting" },
+        { type: "console_race", genre: "Balap" },
+      ];
+      const picked =
+        consolePool[Math.floor(Math.random() * consolePool.length)];
+      actType = picked.type;
       const psName = st.parts.console?.toUpperCase() ?? "PS";
       actLabel =
-        seatIndex === 1 ? `Mabar ${psName} (Co-op)` : `Main ${psName} Console`;
+        seatIndex === 1
+          ? `Mabar ${picked.genre} ${psName}`
+          : `Main ${picked.genre} ${psName}`;
       duration = Math.round(14 + Math.random() * 12);
       billAmount = 6 + bonus + Math.round(duration * 0.65);
     } else {

@@ -253,27 +253,46 @@ export class SceneManager {
       }
     }
 
-    // Meja PC di lantai tempat pemain berada
+    // Collider semua station (PC, Console, Arcade) di lantai tempat pemain berada
     if (z < 7.1) {
-      const { gx, gz } = state.worldToGrid(x, z);
-      for (let dz = -1; dz <= 1; dz++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const st = state.stations.get(
-            state.getKey(currentFloor, gx + dx, gz + dz),
-          );
-          if (!st || !st.parts.desk) continue;
+      for (const st of state.stations.values()) {
+        if ((st.floor ?? 0) !== currentFloor) continue;
+        const rot = st.rot ?? 0;
 
-          const rot = st.rot ?? 0;
-          const deskCenter = state.localToStationWorld(st, 0, -0.34);
-          const halfX = rot % 2 === 0 ? 0.82 : 0.43;
-          const halfZ = rot % 2 === 0 ? 0.43 : 0.82;
+        const hitsBox = (
+          lx: number,
+          lz: number,
+          halfW: number,
+          halfD: number,
+        ) => {
+          const c = state.localToStationWorld(st, lx, lz);
+          const hx = rot % 2 === 0 ? halfW : halfD;
+          const hz = rot % 2 === 0 ? halfD : halfW;
+          return Math.abs(x - c.x) < hx + r && Math.abs(z - c.z) < hz + r;
+        };
 
-          if (
-            Math.abs(x - deskCenter.x) < halfX + r &&
-            Math.abs(z - deskCenter.z) < halfZ + r
-          ) {
-            return true;
+        if (st.kind === "pc" && st.parts.desk) {
+          const halfW =
+            st.parts.desk === "desk_t3"
+              ? 0.87
+              : st.parts.desk === "desk_t2"
+                ? 0.78
+                : 0.71;
+          const halfD =
+            st.parts.desk === "desk_t3"
+              ? 0.45
+              : st.parts.desk === "desk_t2"
+                ? 0.42
+                : 0.38;
+          if (hitsBox(0, -0.35, halfW, halfD)) return true;
+        } else if (st.kind === "console") {
+          if (st.parts.tv_stand && hitsBox(0, -0.64, 0.82, 0.24)) return true;
+          if (st.parts.sofa) {
+            const sofaHalfW = st.parts.sofa === "sofa_double" ? 0.82 : 0.42;
+            if (hitsBox(0, 0.48, sofaHalfW, 0.34)) return true;
           }
+        } else if (st.kind === "arcade" && st.parts.arcade) {
+          if (hitsBox(0, -0.05, 0.4, 0.42)) return true;
         }
       }
     }

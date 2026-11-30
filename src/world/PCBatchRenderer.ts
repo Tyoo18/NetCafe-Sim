@@ -11,8 +11,12 @@ const ACTIVITY_TYPES: ScreenActivityType[] = [
   "thesis",
   "coding",
   "browsing",
-  "console_play",
-  "arcade_play",
+  "console_soccer",
+  "console_fight",
+  "console_race",
+  "arcade_classic",
+  "arcade_fighter",
+  "arcade_rhythm",
 ];
 
 interface PoolEntry {
@@ -406,13 +410,13 @@ export class PCBatchRenderer {
     );
     this.registerPool(
       "tv_large_body",
-      new THREE.BoxGeometry(1.38, 0.78, 0.065),
+      new THREE.BoxGeometry(1.24, 0.78, 0.065),
       matteBlack,
       this.max,
     );
     this.registerPool(
       "tv_large_ambi",
-      new THREE.BoxGeometry(1.42, 0.82, 0.02),
+      new THREE.BoxGeometry(1.28, 0.82, 0.02),
       rgbAmber,
       this.max,
     );
@@ -600,8 +604,12 @@ export class PCBatchRenderer {
       thesis: this.createActivitySheet("thesis"),
       coding: this.createActivitySheet("coding"),
       browsing: this.createActivitySheet("browsing"),
-      console_play: this.createActivitySheet("console_play"),
-      arcade_play: this.createActivitySheet("arcade_play"),
+      console_soccer: this.createActivitySheet("console_soccer"),
+      console_fight: this.createActivitySheet("console_fight"),
+      console_race: this.createActivitySheet("console_race"),
+      arcade_classic: this.createActivitySheet("arcade_classic"),
+      arcade_fighter: this.createActivitySheet("arcade_fighter"),
+      arcade_rhythm: this.createActivitySheet("arcade_rhythm"),
     };
 
     this.activityScreenMeshes = {} as Record<
@@ -860,8 +868,8 @@ export class PCBatchRenderer {
           ctx.fillStyle = colors[(l + f) % colors.length];
           ctx.fillRect(ox + 10 + (l % 3) * 4, 10 + l * 7, 24, 3);
         }
-      } else if (type === "console_play") {
-        // Lapangan bola / arena 2P di TV Console + scoreboard & bola
+      } else if (type === "console_soccer") {
+        // Lapangan bola hijau + scoreboard + P1, P2 & bola
         ctx.fillStyle = "#15803d";
         ctx.fillRect(ox, 0, 64, 64);
         ctx.fillStyle = "#166534";
@@ -874,41 +882,92 @@ export class PCBatchRenderer {
         ctx.moveTo(ox + 32, 11);
         ctx.lineTo(ox + 32, 59);
         ctx.stroke();
-        // Scoreboard atas
         ctx.fillStyle = "#09090b";
         ctx.fillRect(ox + 18, 2, 28, 7);
         ctx.fillStyle = "#38bdf8";
         ctx.fillRect(ox + 20, 4, 8, 3);
         ctx.fillStyle = "#f43f5e";
         ctx.fillRect(ox + 36, 4, 8, 3);
-        // Pemain P1, P2 & Bola
         ctx.fillStyle = "#38bdf8";
         ctx.fillRect(ox + 14 + f * 4, 24, 6, 7);
         ctx.fillStyle = "#f43f5e";
         ctx.fillRect(ox + 44 - f * 3, 36, 6, 7);
         ctx.fillStyle = "#facc15";
         ctx.fillRect(ox + 28 + (f % 2) * 6, 30 + f * 2, 4, 4);
-      } else if (type === "arcade_play") {
-        // Fighting / Run-n-Gun Arcade screen dengan HP bar & efek hit
-        ctx.fillStyle = "#09090b";
-        ctx.fillRect(ox, 0, 64, 64);
+      } else if (type === "console_fight") {
+        // Arena fighting 1v1 + HP bar + efek jurus
         ctx.fillStyle = "#1e1b4b";
-        ctx.fillRect(ox, 14, 64, 36);
-        ctx.fillStyle = "#334155";
-        ctx.fillRect(ox, 50, 64, 14);
-        // HP Bar P1 & P2
+        ctx.fillRect(ox, 0, 64, 44);
+        ctx.fillStyle = "#451a03";
+        ctx.fillRect(ox, 44, 64, 20);
         ctx.fillStyle = "#facc15";
-        ctx.fillRect(ox + 6, 5, 22 - f * 2, 4);
-        ctx.fillRect(ox + 36 + f * 2, 5, 22 - f * 2, 4);
-        // Fighter sprites & spark
-        ctx.fillStyle = "#f97316";
-        ctx.fillRect(ox + 12 + f * 3, 32, 11, 18);
-        ctx.fillStyle = "#22d3ee";
-        ctx.fillRect(ox + 40 - f * 3, 32, 11, 18);
+        ctx.fillRect(ox + 5, 5, 22 - f * 2, 4);
+        ctx.fillRect(ox + 37 + f * 2, 5, 22 - f * 2, 4);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(ox + 14 + f * 3, 26, 10, 18);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(ox + 40 - f * 3, 26, 10, 18);
         if (f % 2 === 1) {
           ctx.fillStyle = "#fef08a";
-          ctx.fillRect(ox + 28, 35, 8, 8);
+          ctx.fillRect(ox + 27, 29, 10, 8);
         }
+      } else if (type === "console_race") {
+        // Balapan console malam + lampu neon + 2 mobil
+        ctx.fillStyle = "#09090b";
+        ctx.fillRect(ox, 0, 64, 22);
+        ctx.fillStyle = "#18181b";
+        ctx.fillRect(ox + 8, 22, 48, 42);
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(ox + 31, 24 + (f % 2) * 8, 2, 8);
+        ctx.fillRect(ox + 31, 44 + (f % 2) * 8, 2, 8);
+        ctx.fillStyle = "#f43f5e";
+        ctx.fillRect(ox + 16 + (f % 2) * 4, 45, 12, 9);
+        ctx.fillStyle = "#22d3ee";
+        ctx.fillRect(ox + 36 - (f % 2) * 4, 38, 11, 8);
+      } else if (type === "arcade_classic") {
+        // Side-scroller run & gun ala Metal Slug
+        ctx.fillStyle = "#0369a1";
+        ctx.fillRect(ox, 0, 64, 46);
+        ctx.fillStyle = "#78350f";
+        ctx.fillRect(ox, 46, 64, 18);
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect(ox + 10, 32, 9, 14);
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(ox + 22 + f * 7, 36, 5, 3);
+        ctx.fillStyle = "#dc2626";
+        ctx.fillRect(ox + 48 - f * 2, 31, 10, 15);
+      } else if (type === "arcade_fighter") {
+        // Arcade fighting klasik + combo flash
+        ctx.fillStyle = "#31102f";
+        ctx.fillRect(ox, 0, 64, 48);
+        ctx.fillStyle = "#1f2937";
+        ctx.fillRect(ox, 48, 64, 16);
+        ctx.fillStyle = "#f97316";
+        ctx.fillRect(ox + 6, 5, 22 - f * 2, 4);
+        ctx.fillRect(ox + 36 + f * 2, 5, 22 - f * 2, 4);
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(ox + 13 + f * 3, 30, 10, 18);
+        ctx.fillStyle = "#a855f7";
+        ctx.fillRect(ox + 41 - f * 3, 30, 10, 18);
+        if (f === 2 || f === 3) {
+          ctx.fillStyle = "#38bdf8";
+          ctx.fillRect(ox + 26, 33, 12, 8);
+        }
+      } else if (type === "arcade_rhythm") {
+        // Rhythm notes 4 lane turun ke garis hit bawah
+        ctx.fillStyle = "#09090b";
+        ctx.fillRect(ox, 0, 64, 64);
+        const laneColors = ["#22d3ee", "#f43f5e", "#facc15", "#a855f7"];
+        for (let l = 0; l < 4; l++) {
+          const lx = ox + 8 + l * 13;
+          ctx.fillStyle = "#18181b";
+          ctx.fillRect(lx, 4, 10, 54);
+          const ny = 6 + ((f * 14 + l * 11) % 44);
+          ctx.fillStyle = laneColors[l];
+          ctx.fillRect(lx + 1, ny, 8, 5);
+        }
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(ox + 6, 52, 52, 3);
       } else {
         ctx.fillStyle = "#f1f5f9";
         ctx.fillRect(ox, 0, 64, 64);
@@ -945,8 +1004,12 @@ export class PCBatchRenderer {
       thesis: 0,
       coding: 0,
       browsing: 0,
-      console_play: 0,
-      arcade_play: 0,
+      console_soccer: 0,
+      console_fight: 0,
+      console_race: 0,
+      arcade_classic: 0,
+      arcade_fighter: 0,
+      arcade_rhythm: 0,
     };
 
     let standbyCount = 0;
@@ -1019,10 +1082,10 @@ export class PCBatchRenderer {
 
           if (operational) {
             if (activeSession) {
-              const m = this.activityScreenMeshes.arcade_play;
+              const m = this.activityScreenMeshes[activeSession.activity];
               placeScreen(
                 m,
-                actCounts.arcade_play++,
+                actCounts[activeSession.activity]++,
                 0,
                 1.34,
                 0.155,
@@ -1054,33 +1117,33 @@ export class PCBatchRenderer {
         const p = st.parts;
         if (p.tv_stand) {
           push("tv_stand_body", 0, 0.25, -0.64);
-          push("tv_stand_leg", -0.72, 0.04, -0.64);
-          push("tv_stand_leg", 0.72, 0.04, -0.64);
+          push("tv_stand_leg", -0.74, 0.04, -0.64);
+          push("tv_stand_leg", 0.74, 0.04, -0.64);
         }
 
         if (p.tv === "tv_small") {
-          push("tv_small_body", -0.18, 0.76, -0.66);
-          push("mon_stand", -0.18, 0.5, -0.67);
-          push("mon_base", -0.18, 0.47, -0.66);
+          push("tv_small_body", -0.22, 0.76, -0.66);
+          push("mon_stand", -0.22, 0.5, -0.67);
+          push("mon_base", -0.22, 0.47, -0.66);
         } else if (p.tv === "tv_large") {
-          push("tv_large_body", -0.14, 0.89, -0.66);
-          push("tv_large_ambi", -0.14, 0.89, -0.695);
-          push("mon_stand", -0.14, 0.5, -0.67);
-          push("mon_base", -0.14, 0.47, -0.66);
+          push("tv_large_body", -0.15, 0.89, -0.66);
+          push("tv_large_ambi", -0.15, 0.89, -0.695);
+          push("mon_stand", -0.15, 0.5, -0.67);
+          push("mon_base", -0.15, 0.47, -0.66);
         }
 
         if (p.console === "ps2") {
-          push("ps2_body", 0.56, 0.5, -0.6);
-          push("ps2_stripe", 0.56, 0.52, -0.6);
+          push("ps2_body", 0.62, 0.5, -0.58);
+          push("ps2_stripe", 0.62, 0.52, -0.58);
         } else if (p.console === "ps3") {
-          push("ps3_body", 0.56, 0.51, -0.6);
+          push("ps3_body", 0.62, 0.51, -0.58);
         } else if (p.console === "ps4") {
-          push("ps4_body", 0.56, 0.495, -0.6);
-          push("ps4_led", 0.56, 0.525, -0.6);
+          push("ps4_body", 0.62, 0.495, -0.58);
+          push("ps4_led", 0.62, 0.525, -0.58);
         } else if (p.console === "ps5") {
-          push("ps5_shell", 0.58, 0.65, -0.6);
-          push("ps5_core", 0.58, 0.65, -0.6);
-          push("ps5_led", 0.58, 0.65, -0.465);
+          push("ps5_shell", 0.64, 0.65, -0.58);
+          push("ps5_core", 0.64, 0.65, -0.58);
+          push("ps5_led", 0.64, 0.65, -0.445);
         }
 
         // Stick PS nganggur di atas meja TV (berkurang sesuai jumlah pemain yang duduk)
@@ -1104,14 +1167,22 @@ export class PCBatchRenderer {
 
         if (operational && p.tv) {
           const isLarge = p.tv === "tv_large";
-          const sx = isLarge ? -0.14 : -0.18;
+          const sx = isLarge ? -0.15 : -0.22;
           const sy = isLarge ? 0.89 : 0.76;
-          const sw = isLarge ? 1.3 : 0.8;
+          const sw = isLarge ? 1.16 : 0.8;
           const sh = isLarge ? 0.71 : 0.46;
 
           if (activeSession) {
-            const m = this.activityScreenMeshes.console_play;
-            placeScreen(m, actCounts.console_play++, sx, sy, -0.625, sw, sh);
+            const m = this.activityScreenMeshes[activeSession.activity];
+            placeScreen(
+              m,
+              actCounts[activeSession.activity]++,
+              sx,
+              sy,
+              -0.625,
+              sw,
+              sh,
+            );
           } else {
             placeScreen(
               this.tvStandbyMesh,

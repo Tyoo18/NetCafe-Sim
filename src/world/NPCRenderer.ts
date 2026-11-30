@@ -127,6 +127,7 @@ export class NPCRenderer {
   private skirtMesh: THREE.InstancedMesh;
   private backpackMesh: THREE.InstancedMesh;
   private gamepadMesh: THREE.InstancedMesh;
+  private gamepadLedMesh: THREE.InstancedMesh;
 
   private legLMesh: THREE.InstancedMesh;
   private legRMesh: THREE.InstancedMesh;
@@ -172,6 +173,7 @@ export class NPCRenderer {
       map: this.createShoeTexture(),
     });
     const solidMat = new THREE.MeshLambertMaterial();
+    const ledMat = new THREE.MeshBasicMaterial({ color: "#22d3ee" });
 
     this.headMesh = new THREE.InstancedMesh(
       this.createHeadGeometry(),
@@ -244,6 +246,11 @@ export class NPCRenderer {
       solidMat,
       this.max,
     );
+    this.gamepadLedMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.056, 0.01, 0.014),
+      ledMat,
+      this.max,
+    );
 
     this.legLMesh = new THREE.InstancedMesh(
       this.createTaperedLimbGeometry(0.156, 0.162, 0.142, 0.148),
@@ -302,6 +309,7 @@ export class NPCRenderer {
       this.skirtMesh,
       this.backpackMesh,
       this.gamepadMesh,
+      this.gamepadLedMesh,
       this.legLMesh,
       this.legRMesh,
       this.shinLMesh,
@@ -1458,7 +1466,8 @@ export class NPCRenderer {
       const hdScale = app.headScale;
 
       const isSitting = npc.state === "PLAYING";
-      const isConsolePlay = isSitting && npc.screenActivity === "console_play";
+      const isConsolePlay =
+        isSitting && npc.screenActivity.startsWith("console_");
       const isStandingArcade = npc.state === "STANDING_PLAY";
       const isPaying = npc.state === "PAYING";
       const isWalking = !isSitting && !isStandingArcade && !isPaying;
@@ -1491,12 +1500,20 @@ export class NPCRenderer {
       const walkBob = isWalking ? Math.abs(Math.sin(npc.walkPhase)) * 0.026 : 0;
       const walkSway = isWalking ? Math.sin(npc.walkPhase) * 0.024 : 0;
 
+      const groovePhase = npc.walkPhase * 0.55;
+      const grooveBounce = isStandingArcade
+        ? Math.abs(Math.sin(groovePhase)) * 0.024
+        : 0;
+      const grooveKnee = isStandingArcade
+        ? Math.abs(Math.sin(groovePhase)) * 0.16
+        : 0;
+
       // Sofa console lebih rendah (0.43m) dibanding kursi PC (0.54m)
       const hipY = isConsolePlay
         ? npc.y + 0.43
         : isSitting
           ? npc.y + 0.54
-          : npc.y + 0.48 * hScale + walkBob;
+          : npc.y + 0.48 * hScale + walkBob - grooveBounce;
 
       let torsoPitch = isWalking ? 0.035 : 0;
       let torsoRoll = walkSway;
@@ -1536,10 +1553,11 @@ export class NPCRenderer {
           headPitch = -0.04;
         }
       } else if (isStandingArcade) {
-        torsoPitch = 0.07;
-        torsoForwardZ = 0.02;
-        torsoRoll = Math.sin(npc.walkPhase * 0.4) * 0.04;
-        headPitch = 0.06;
+        torsoPitch = 0.08 + Math.sin(groovePhase * 2) * 0.025;
+        torsoForwardZ = 0.025;
+        torsoRoll = Math.sin(groovePhase) * 0.055;
+        headPitch = 0.07;
+        headYaw = Math.sin(groovePhase * 0.7) * 0.05;
       } else if (isPaying) {
         headPitch = 0.08 + Math.sin(npc.timer * 9) * 0.06;
       }
@@ -1843,17 +1861,20 @@ export class NPCRenderer {
         const shinLen = 0.19 * hScale;
         const shoeSoleOffset = 0.09 * hScale;
 
-        const kneeBendL = isWalking ? Math.max(0, stride * 0.55) : 0;
-        const shinPitchL = stride - kneeBendL;
-        const kneeLY = hipY - thighLen * Math.cos(stride);
-        const kneeLZ = thighLen * Math.sin(stride);
+        const thighPitchL = isWalking ? stride : grooveKnee * 0.5;
+        const kneeBendL = isWalking
+          ? Math.max(0, thighPitchL * 0.55)
+          : grooveKnee;
+        const shinPitchL = thighPitchL - kneeBendL;
+        const kneeLY = hipY - thighLen * Math.cos(thighPitchL);
+        const kneeLZ = thighLen * Math.sin(thighPitchL);
 
         placePart(
           this.legLMesh,
           -legX,
-          hipY - thighLen * 0.5 * Math.cos(stride),
-          thighLen * 0.5 * Math.sin(stride),
-          -stride,
+          hipY - thighLen * 0.5 * Math.cos(thighPitchL),
+          thighLen * 0.5 * Math.sin(thighPitchL),
+          -thighPitchL,
           0,
           legThick,
           thighLen,
@@ -1885,18 +1906,20 @@ export class NPCRenderer {
           shoeScaleZ,
         );
 
-        const strideR = -stride;
-        const kneeBendR = isWalking ? Math.max(0, strideR * 0.55) : 0;
-        const shinPitchR = strideR - kneeBendR;
-        const kneeRY = hipY - thighLen * Math.cos(strideR);
-        const kneeRZ = thighLen * Math.sin(strideR);
+        const thighPitchR = isWalking ? -stride : grooveKnee * 0.5;
+        const kneeBendR = isWalking
+          ? Math.max(0, thighPitchR * 0.55)
+          : grooveKnee;
+        const shinPitchR = thighPitchR - kneeBendR;
+        const kneeRY = hipY - thighLen * Math.cos(thighPitchR);
+        const kneeRZ = thighLen * Math.sin(thighPitchR);
 
         placePart(
           this.legRMesh,
           legX,
-          hipY - thighLen * 0.5 * Math.cos(strideR),
-          thighLen * 0.5 * Math.sin(strideR),
-          -strideR,
+          hipY - thighLen * 0.5 * Math.cos(thighPitchR),
+          thighLen * 0.5 * Math.sin(thighPitchR),
+          -thighPitchR,
           0,
           legThick,
           thighLen,
@@ -1954,9 +1977,9 @@ export class NPCRenderer {
 
         const armLStartX = -armX * 0.92;
         const armRStartX = armX * 0.92;
-        const dxL = -gripX - armLStartX; // positif (ke dalam)
-        const dyArm = gripY - shoulderY; // negatif (ke bawah)
-        const dzArm = gripZ - shoulderZ; // positif (ke depan)
+        const dxL = -gripX - armLStartX;
+        const dyArm = gripY - shoulderY;
+        const dzArm = gripZ - shoulderZ;
 
         const armPitch = -Math.atan2(dzArm, -dyArm);
         const armRollL = Math.asin(
@@ -2000,8 +2023,20 @@ export class NPCRenderer {
           1.12,
           1.12,
         );
+        placePart(
+          this.gamepadLedMesh,
+          0,
+          gripY - 0.008,
+          gripZ + 0.056,
+          0.45,
+          padTilt,
+          1.12,
+          1.12,
+          1.12,
+        );
       } else {
         placePart(this.gamepadMesh, 0, -10, 0, 0, 0, 0, 0, 0);
+        placePart(this.gamepadLedMesh, 0, -10, 0, 0, 0, 0, 0, 0);
 
         if (isSitting) {
           if (npc.screenActivity === "browsing") {
@@ -2103,28 +2138,45 @@ export class NPCRenderer {
             );
           }
         } else if (isStandingArcade) {
-          const joyMove = Math.sin(npc.walkPhase * 0.9) * 0.14;
-          const btnMash = Math.sin(npc.walkPhase * 1.8) * 0.16;
+          // Simulasi siku menekuk agar bahu tetap menempel & ujung tangan pas di y ≈ 1.05m (joystick & tombol)
+          const shoulderZ =
+            torsoForwardZ + Math.sin(torsoPitch) * (0.43 * hScale);
+          const arcadeArmLen = armLen * 0.78;
+          const halfArcArm = arcadeArmLen * 0.5;
+          const deckTargetY = npc.y + 1.055;
+          const deckTargetZ = 0.44;
+          const baseLift = -Math.atan2(
+            deckTargetZ - shoulderZ,
+            Math.max(0.06, shoulderY - deckTargetY),
+          );
+
+          const btnMash = Math.sin(npc.walkPhase * 1.9) * 0.085;
+          const joyPitch = Math.sin(npc.walkPhase * 0.95) * 0.075;
+          const joyRoll = Math.cos(npc.walkPhase * 0.95) * 0.12;
+
+          const angleL = baseLift + btnMash;
+          const angleR = baseLift + joyPitch;
+
           placePart(
             this.armLMesh,
             -armX * 0.88,
-            shoulderY - 0.14 * hScale,
-            0.22 + torsoForwardZ,
-            -1.02 + btnMash,
+            shoulderY - halfArcArm * Math.cos(-angleL),
+            shoulderZ + halfArcArm * Math.sin(-angleL),
+            angleL,
             -0.14,
             armThick,
-            armLen,
+            arcadeArmLen,
             armThick,
           );
           placePart(
             this.armRMesh,
             armX * 0.88,
-            shoulderY - 0.14 * hScale,
-            0.22 + torsoForwardZ,
-            -1.02,
-            joyMove,
+            shoulderY - halfArcArm * Math.cos(-angleR),
+            shoulderZ + halfArcArm * Math.sin(-angleR),
+            angleR,
+            joyRoll,
             armThick,
-            armLen,
+            arcadeArmLen,
             armThick,
           );
         } else if (isPaying) {

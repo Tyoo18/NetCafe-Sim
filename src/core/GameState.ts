@@ -59,8 +59,12 @@ export type ScreenActivityType =
   | "thesis"
   | "coding"
   | "browsing"
-  | "console_play"
-  | "arcade_play";
+  | "console_soccer"
+  | "console_fight"
+  | "console_race"
+  | "arcade_classic"
+  | "arcade_fighter"
+  | "arcade_rhythm";
 
 export interface FootprintSize {
   w: number; // dalam satuan sub-grid 0.5m (lebar lokal X)
@@ -360,7 +364,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemCatalogEntry> = {
     tier: 1,
     rateBonus: 2,
     isSmall: false,
-    footprint: { w: 3, d: 4 },
+    footprint: { w: 4, d: 4 },
   },
   tv_small: {
     id: "tv_small",
@@ -432,7 +436,7 @@ export const ITEM_CATALOG: Record<ItemId, ItemCatalogEntry> = {
     rateBonus: 2,
     isSmall: false,
     capacity: 1,
-    footprint: { w: 3, d: 4 },
+    footprint: { w: 4, d: 4 },
   },
   sofa_double: {
     id: "sofa_double",
@@ -1414,11 +1418,6 @@ export class GameState {
     const targetItem = station.parts[targetCat]!;
     delete station.parts[targetCat];
 
-    // Jika sofa_double dilepas, kembalikan footprint console ke standar 3x4
-    if (station.kind === "console" && targetCat === "sofa") {
-      station.footprint = { w: 3, d: 4 };
-    }
-
     if (Object.keys(station.parts).length === 0) {
       this.stations.delete(key);
     }
@@ -1534,13 +1533,18 @@ export class GameState {
         const gz = isLegacy ? st.gz * 4 : st.gz;
         const rot = st.rot ?? 0;
         const kind: StationKind = st.kind ?? "pc";
-        const fp: FootprintSize = st.footprint
-          ? st.footprint
-          : kind === "arcade"
-            ? { w: 2, d: 3 }
-            : st.parts?.desk === "desk_t3" || st.parts?.sofa === "sofa_double"
-              ? { w: 4, d: 4 }
-              : { w: 3, d: 4 };
+
+        // Migrasi footprint: console selalu 4x4, arcade 2x3,
+        // desk_t3 / lainnya mengikuti default.
+        const fp: FootprintSize =
+          kind === "console"
+            ? { w: 4, d: 4 }
+            : kind === "arcade"
+              ? { w: 2, d: 3 }
+              : st.parts?.desk === "desk_t3"
+                ? { w: 4, d: 4 }
+                : (st.footprint ?? { w: 3, d: 4 });
+
         const span = this.getRotatedSpan(fp, rot);
 
         if (
