@@ -264,16 +264,7 @@ export class SceneManager {
           if (!st || !st.parts.desk) continue;
 
           const rot = st.rot ?? 0;
-          const deskCenter = state.localToStationWorld(
-            st.gx,
-            st.gz,
-            rot,
-            0,
-            0,
-            st,
-            0,
-            -0.34,
-          );
+          const deskCenter = state.localToStationWorld(st, 0, -0.34);
           const halfX = rot % 2 === 0 ? 0.82 : 0.43;
           const halfZ = rot % 2 === 0 ? 0.43 : 0.82;
 
